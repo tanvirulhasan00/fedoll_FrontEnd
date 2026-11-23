@@ -24,6 +24,7 @@ import {
   normalizeGoogleDriveImageUrl,
   extractGoogleDriveFileId,
   getGoogleDriveThumbnailUrl,
+  isStaffRole,
 } from "~/firebase";
 import {
   ShoppingBagIcon,
@@ -79,6 +80,8 @@ export default function ProductDetailPage() {
 
   const { products: homeProducts } = useAppSelector((state) => state.home);
   const { user } = useAppSelector((state) => state.auth);
+  const { settings: storeSettings } = useAppSelector((state) => state.storeSettings);
+  const trialRoomActive = storeSettings?.trialRoomEnabled !== false;
   const { wishlistIds } = useAppSelector((state) => state.home);
   const { items: cartItems } = useAppSelector((state) => state.cart);
 
@@ -863,6 +866,17 @@ export default function ProductDetailPage() {
                     <BoltIcon className="size-4.5" />
                     <span>{isVariantInStock ? "Buy It Now" : "Sold Out"}</span>
                   </button>
+
+                  {/* 2D Trial Room Entry Button (Shown when feature is active or for staff) */}
+                  {trialRoomActive && (
+                    <Link
+                      to={`/trial-room?productId=${currentProduct.id}&color=${encodeURIComponent(selectedColor)}&size=${encodeURIComponent(selectedSize)}`}
+                      className="w-full h-12 sm:h-13 px-6 rounded-xl bg-gradient-to-r from-stone-900 via-stone-800 to-stone-900 hover:from-black hover:to-stone-900 dark:from-neutral-800 dark:via-neutral-700 dark:to-neutral-800 text-white font-bold text-sm sm:text-base transition-all duration-200 flex items-center justify-center gap-2.5 cursor-pointer shadow-md hover:shadow-lg active:scale-99 border border-stone-700/50 dark:border-neutral-600/50 group"
+                    >
+                      <SparklesIcon className="size-5 text-orange-400 group-hover:rotate-12 transition-transform duration-300" />
+                      <span>Try in 2D Trial Room</span>
+                    </Link>
+                  )}
                 </div>
 
                 {/* 9. Trust Badges Strip (3 Columns with Orange Icons) */}

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="100%" height="100%" fill="none" className="select-none">
+  <defs>
+    <filter id="shirtShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000000" flood-opacity="0.18" />
+    </filter>
+  </defs>
+
+  <g id="clothing-shirt-white" filter="url(#shirtShadow)">
+    <!-- Crisp Collar -->
+    <path d="M180 180 L195 210 L200 195 L205 210 L220 180 L200 176 Z" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <path d="M176 182 L165 208 L188 206 Z" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2" />
+    <path d="M224 182 L235 208 L212 206 Z" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2" />
+
+    <!-- Sleeves -->
+    <path d="M130 195 L102 248 L100 350 C98 360 106 368 114 368 L126 368 C132 368 134 360 134 350 L140 270 L146 215 Z" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5" />
+    <path d="M270 195 L298 248 L300 350 C302 360 294 368 286 368 L274 368 C268 368 266 360 266 350 L260 270 L254 215 Z" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5" />
+
+    <!-- Main Body -->
+    <path d="M144 205 L180 188 L220 188 L256 205 L252 425 C252 432 238 438 200 438 C162 438 148 432 148 425 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+
+    <!-- Button Placket -->
+    <rect x="195" y="196" width="10" height="236" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1" />
+    <circle cx="200" cy="225" r="2" fill="#94A3B8" />
+    <circle cx="200" cy="265" r="2" fill="#94A3B8" />
+    <circle cx="200" cy="305" r="2" fill="#94A3B8" />
+    <circle cx="200" cy="345" r="2" fill="#94A3B8" />
+    <circle cx="200" cy="385" r="2" fill="#94A3B8" />
+
+    <!-- Breast Pocket -->
+    <path d="M160 250 L182 250 L182 280 L171 288 L160 280 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" />
+  </g>
+</svg>

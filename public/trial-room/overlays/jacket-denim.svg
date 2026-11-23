@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="100%" height="100%" fill="none" className="select-none">
+  <defs>
+    <filter id="denimShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000000" flood-opacity="0.25" />
+    </filter>
+  </defs>
+
+  <g id="clothing-jacket-denim" filter="url(#denimShadow)">
+    <!-- Denim Collar -->
+    <path d="M165 178 L195 208 L200 196 L205 208 L235 178 L200 172 Z" fill="#1e3a8a" stroke="#d97706" stroke-width="1.5" />
+    <path d="M165 180 L152 208 L178 206 Z" fill="#1d4ed8" stroke="#d97706" stroke-width="1.5" />
+    <path d="M235 180 L248 208 L222 206 Z" fill="#1d4ed8" stroke="#d97706" stroke-width="1.5" />
+
+    <!-- Sleeves -->
+    <path d="M125 192 L96 250 L90 350 C88 362 96 370 106 370 L122 370 C128 370 130 362 130 352 L136 270 L142 215 Z" fill="#1e40af" stroke="#1e3a8a" stroke-width="1.5" />
+    <path d="M275 192 L304 250 L310 350 C312 362 304 370 294 370 L278 370 C272 370 270 362 270 352 L264 270 L258 215 Z" fill="#1e40af" stroke="#1e3a8a" stroke-width="1.5" />
+
+    <!-- Main Jacket Body -->
+    <path d="M140 205 L178 188 L222 188 L260 205 L258 420 C258 426 252 430 244 430 L156 430 C148 430 142 426 142 420 Z" fill="#1d4ed8" stroke="#1e3a8a" stroke-width="1.5" />
+
+    <!-- Brass Shank Buttons & Orange Contrast Stitching -->
+    <line x1="199" y1="206" x2="199" y2="430" stroke="#d97706" stroke-width="1.8" stroke-dasharray="3 3" />
+    <circle cx="199" cy="235" r="3.5" fill="#d97706" stroke="#78350f" stroke-width="1" />
+    <circle cx="199" cy="285" r="3.5" fill="#d97706" stroke="#78350f" stroke-width="1" />
+    <circle cx="199" cy="335" r="3.5" fill="#d97706" stroke="#78350f" stroke-width="1" />
+    <circle cx="199" cy="385" r="3.5" fill="#d97706" stroke="#78350f" stroke-width="1" />
+
+    <!-- Dual Chest Flap Pockets -->
+    <path d="M152 245 L182 245 L182 275 L167 282 L152 275 Z" fill="#1e40af" stroke="#d97706" stroke-width="1.4" />
+    <circle cx="167" cy="255" r="2.5" fill="#d97706" />
+
+    <path d="M218 245 L248 245 L248 275 L233 282 L218 275 Z" fill="#1e40af" stroke="#d97706" stroke-width="1.4" />
+    <circle cx="233" cy="255" r="2.5" fill="#d97706" />
+  </g>
+</svg>

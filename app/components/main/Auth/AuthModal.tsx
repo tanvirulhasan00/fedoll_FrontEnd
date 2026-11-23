@@ -24,7 +24,12 @@ import {
   registerWithEmail,
   resetPassword,
   formatAuthError,
+  inferRoleFromEmail,
+  isStaffRole,
+  normalizeRole,
 } from "~/firebase";
+import { useAppDispatch } from "~/redux/hooks/hook";
+import { setUser } from "~/redux/features/auth/authSlice";
 
 export interface AuthModalProps {
   isOpen: boolean;
@@ -37,6 +42,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onClose,
   initialTab = "login",
 }) => {
+  const dispatch = useAppDispatch();
   const [activeTab, setActiveTab] = useState<"login" | "signup" | "forgot">(
     initialTab
   );
@@ -103,6 +109,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     try {
       const res = await signInWithGoogle(rememberMe);
       const name = res.user.displayName || res.user.email?.split("@")[0] || "User";
+
+      if (res.user) {
+        const verifiedRole =
+          res.profile?.role && isStaffRole(res.profile.role)
+            ? normalizeRole(res.profile.role)
+            : inferRoleFromEmail(res.user.email, res.profile?.role);
+
+        dispatch(
+          setUser({
+            uid: res.user.uid,
+            email: res.user.email,
+            displayName: res.profile?.displayName || res.user.displayName,
+            photoURL: res.profile?.photoURL || res.user.photoURL,
+            role: verifiedRole,
+            phoneNumber: res.profile?.phoneNumber || null,
+            deliveryAddress: res.profile?.deliveryAddress || null,
+          })
+        );
+      }
+
       toast.success(`Welcome back, ${name}!`);
       handleModalClose();
     } catch (err: unknown) {
@@ -136,6 +162,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     try {
       const res = await loginWithEmail(email, password, rememberMe);
       const name = res.user.displayName || res.user.email?.split("@")[0] || "User";
+
+      if (res.user) {
+        const verifiedRole =
+          res.profile?.role && isStaffRole(res.profile.role)
+            ? normalizeRole(res.profile.role)
+            : inferRoleFromEmail(email, res.profile?.role);
+
+        dispatch(
+          setUser({
+            uid: res.user.uid,
+            email: res.user.email,
+            displayName: res.profile?.displayName || res.user.displayName,
+            photoURL: res.profile?.photoURL || res.user.photoURL,
+            role: verifiedRole,
+            phoneNumber: res.profile?.phoneNumber || null,
+            deliveryAddress: res.profile?.deliveryAddress || null,
+          })
+        );
+      }
+
       if (typeof window !== "undefined") {
         if (rememberMe) {
           localStorage.setItem("fedoll_remembered_email", email);

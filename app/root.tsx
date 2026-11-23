@@ -24,7 +24,7 @@ import {
 const DEFAULT_FAVICON = "/favicon.ico";
 
 export async function loader() {
-  const settings = await fetchStoreSettings();
+  const settings = await fetchStoreSettings(true);
   return { settings };
 }
 

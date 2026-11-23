@@ -100,7 +100,141 @@ export interface ProductItem {
   inStock: boolean;
   stockCount?: number;
   sku?: string;
+  // 2D Trial Room Metadata (Backward-compatible optional fields)
+  tryOnEnabled?: boolean;
+  tryOnCategory?: TryOnCategory;
+  tryOnCompatibleAvatars?: TryOnAvatarGender[];
+  tryOnOverlay?: string;
+  tryOnPosition?: TryOnPosition;
+  tryOnScale?: number;
+  tryOnZIndex?: number;
 }
+
+export type TryOnCategory = "clothing" | "shoes" | "glasses" | "cap";
+export type TryOnAvatarGender = "male" | "female" | "child";
+
+export interface TryOnPosition {
+  x: number;
+  y: number;
+}
+
+/**
+ * Resolves the 2D Trial Room layer Z-Index based on product category & overrides:
+ * Layer order:
+ * 1. Base avatar/model (10)
+ * 2. Clothing/dress (20)
+ * 3. Shoes (30)
+ * 4. Cap/hat (40)
+ * 5. Glasses (50)
+ */
+export const getTryOnLayerZIndex = (
+  category: TryOnCategory,
+  customZIndex?: number
+): number => {
+  if (typeof customZIndex === "number" && !isNaN(customZIndex)) {
+    return customZIndex;
+  }
+  switch (category) {
+    case "clothing":
+      return 20;
+    case "shoes":
+      return 30;
+    case "cap":
+      return 40;
+    case "glasses":
+      return 50;
+    default:
+      return 20;
+  }
+};
+
+/**
+ * Infers TryOnCategory from product attributes if tryOnCategory is not explicitly set
+ */
+export const inferTryOnCategory = (product: ProductItem): TryOnCategory => {
+  if (product.tryOnCategory) return product.tryOnCategory;
+
+  const text = `${product.name} ${product.category} ${product.categoryPath || ""}`.toLowerCase();
+  if (
+    text.includes("shoe") ||
+    text.includes("sneaker") ||
+    text.includes("boot") ||
+    text.includes("loafer") ||
+    text.includes("sandal") ||
+    text.includes("footwear")
+  ) {
+    return "shoes";
+  }
+  if (
+    text.includes("glass") ||
+    text.includes("sunglass") ||
+    text.includes("spectacle") ||
+    text.includes("eyewear") ||
+    text.includes("shades")
+  ) {
+    return "glasses";
+  }
+  if (
+    text.includes("cap") ||
+    text.includes("hat") ||
+    text.includes("beanie") ||
+    text.includes("headwear") ||
+    text.includes("snapback")
+  ) {
+    return "cap";
+  }
+  return "clothing";
+};
+
+/**
+ * Infers compatible avatars for a product if tryOnCompatibleAvatars is not explicitly set
+ */
+export const inferCompatibleAvatars = (
+  product: ProductItem
+): TryOnAvatarGender[] => {
+  if (
+    Array.isArray(product.tryOnCompatibleAvatars) &&
+    product.tryOnCompatibleAvatars.length > 0
+  ) {
+    return product.tryOnCompatibleAvatars;
+  }
+
+  const text = `${product.name} ${product.category} ${product.categoryPath || ""}`.toLowerCase();
+  if (
+    text.includes("kid") ||
+    text.includes("child") ||
+    text.includes("boy") ||
+    text.includes("girl") ||
+    text.includes("junior")
+  ) {
+    return ["child"];
+  }
+  if (
+    text.includes("women") ||
+    text.includes("woman") ||
+    text.includes("ladies") ||
+    text.includes("dress")
+  ) {
+    return ["female"];
+  }
+  if (text.includes("men") || text.includes("mens") || text.includes("gentlemen")) {
+    return ["male"];
+  }
+
+  // Accessories and unisex garments default to all models
+  return ["male", "female", "child"];
+};
+
+/**
+ * Checks if a product is compatible with a given avatar gender
+ */
+export const isProductCompatibleWithAvatar = (
+  product: ProductItem,
+  avatar: TryOnAvatarGender
+): boolean => {
+  const compatible = inferCompatibleAvatars(product);
+  return compatible.includes(avatar);
+};
 
 /**
  * Helper: Resolve variant-wise images for a given product and color selection
@@ -447,6 +581,96 @@ export const initialProductsData: ProductItem[] = [
     inStock: true,
     stockCount: 50,
     sku: "FD-HD-WTR-01",
+    tryOnEnabled: true,
+    tryOnCategory: "clothing",
+    tryOnCompatibleAvatars: ["male", "female"],
+    tryOnOverlay: "/trial-room/overlays/hoodie-navy.svg",
+    tryOnPosition: { x: 50, y: 50 },
+    tryOnScale: 1.0,
+    tryOnZIndex: 20,
+  },
+  {
+    id: "prod-anime-tokyo-ghoul-hoodie",
+    name: "Anime Tokyo Ghoul Hoodies",
+    categoryId: "cat-winter-mens-hoodie",
+    category: "Hoodie",
+    categoryPath: "Winter > Mens > Hoodie",
+    price: 2500,
+    originalPrice: 3200,
+    badge: "Trending",
+    rating: 5.0,
+    reviewCount: 168,
+    images: [
+      "https://images.unsplash.com/photo-1556905055-8f358a7a47b2?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1509967419530-da38b4704bc6?auto=format&fit=crop&w=800&q=80",
+    ],
+    description:
+      "Exclusive collector edition Anime Tokyo Ghoul heavyweight oversized streetwear hoodie. Features Ken Kaneki awake eye chest print, kanji sleeve calligraphy, double-layered hood, and soft fleece interior.",
+    details: [
+      "400 GSM heavyweight brushed fleece cotton",
+      "Official Tokyo Ghoul Ken Kaneki graphic artwork on chest",
+      "Japanese Kanji sleeve calligraphy detail",
+      "Structured double-layer hood with metal drawstrings",
+      "Relaxed oversized streetwear aesthetic",
+    ],
+    colors: [
+      {
+        name: "Vintage Sand Beige",
+        hex: "#EFE7DE",
+        images: ["https://images.unsplash.com/photo-1556905055-8f358a7a47b2?auto=format&fit=crop&w=800&q=80"],
+      },
+      {
+        name: "Jet Black",
+        hex: "#18181B",
+        images: ["https://images.unsplash.com/photo-1509967419530-da38b4704bc6?auto=format&fit=crop&w=800&q=80"],
+      },
+    ],
+    sizes: ["S", "M", "L", "XL", "XXL"],
+    variants: [
+      {
+        id: "prod-anime-ghoul-beige-m",
+        color: "Vintage Sand Beige",
+        colorHex: "#EFE7DE",
+        size: "M",
+        sku: "FD-AG-BGE-M",
+        stockCount: 20,
+        inStock: true,
+        images: ["https://images.unsplash.com/photo-1556905055-8f358a7a47b2?auto=format&fit=crop&w=800&q=80"],
+      },
+      {
+        id: "prod-anime-ghoul-beige-l",
+        color: "Vintage Sand Beige",
+        colorHex: "#EFE7DE",
+        size: "L",
+        sku: "FD-AG-BGE-L",
+        stockCount: 18,
+        inStock: true,
+        images: ["https://images.unsplash.com/photo-1556905055-8f358a7a47b2?auto=format&fit=crop&w=800&q=80"],
+      },
+      {
+        id: "prod-anime-ghoul-blk-m",
+        color: "Jet Black",
+        colorHex: "#18181B",
+        size: "M",
+        sku: "FD-AG-BLK-M",
+        stockCount: 15,
+        inStock: true,
+        images: ["https://images.unsplash.com/photo-1509967419530-da38b4704bc6?auto=format&fit=crop&w=800&q=80"],
+      },
+    ],
+    isFeatured: true,
+    isNewArrival: true,
+    isBestSeller: true,
+    inStock: true,
+    stockCount: 53,
+    sku: "FD-AG-01",
+    tryOnEnabled: true,
+    tryOnCategory: "clothing",
+    tryOnCompatibleAvatars: ["male", "female"],
+    tryOnOverlay: "/trial-room/overlays/hoodie-anime-beige.svg",
+    tryOnPosition: { x: 50, y: 50 },
+    tryOnScale: 1.0,
+    tryOnZIndex: 20,
   },
   {
     id: "prod-wool-coat",
@@ -576,6 +800,13 @@ export const initialProductsData: ProductItem[] = [
     inStock: true,
     stockCount: 25,
     sku: "FD-DN-02",
+    tryOnEnabled: true,
+    tryOnCategory: "clothing",
+    tryOnCompatibleAvatars: ["male", "female"],
+    tryOnOverlay: "/trial-room/overlays/jacket-denim.svg",
+    tryOnPosition: { x: 50, y: 50 },
+    tryOnScale: 1.0,
+    tryOnZIndex: 20,
   },
   {
     id: "prod-hybrid-blazer",
@@ -852,6 +1083,13 @@ export const initialProductsData: ProductItem[] = [
     inStock: true,
     stockCount: 40,
     sku: "FD-SH-09",
+    tryOnEnabled: true,
+    tryOnCategory: "clothing",
+    tryOnCompatibleAvatars: ["male", "female"],
+    tryOnOverlay: "/trial-room/overlays/shirt-white.svg",
+    tryOnPosition: { x: 50, y: 50 },
+    tryOnScale: 1.0,
+    tryOnZIndex: 20,
   },
   {
     id: "prod-casual-chinos",
@@ -888,6 +1126,343 @@ export const initialProductsData: ProductItem[] = [
     inStock: true,
     stockCount: 28,
     sku: "FD-TR-10",
+  },
+  // 2D Trial Room Outfits & Accessories (Ready-to-try items)
+  {
+    id: "prod-tryon-child-tee",
+    name: "Junior Explorer 220 GSM Cotton Graphic Tee",
+    categoryId: "cat-uncategorized",
+    category: "Essentials",
+    categoryPath: "Kids > Essentials",
+    price: 950,
+    originalPrice: 1200,
+    badge: "Trending",
+    rating: 4.9,
+    reviewCount: 32,
+    images: [
+      "https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1503919545889-aef636e10ad4?auto=format&fit=crop&w=800&q=80",
+    ],
+    description:
+      "Soft, hypoallergenic 100% combed cotton jersey tee designed for active play and all-day comfort. Features durable double-stitched hems and vibrant, non-toxic eco prints.",
+    details: [
+      "220 GSM 100% organic cotton jersey",
+      "Ribbed crew neck that retains shape after washing",
+      "Tagless itch-free back neck label",
+      "Pre-shrunk fabric to prevent shrinking",
+    ],
+    material: "100% Combed Cotton",
+    fit: "Regular Kids Fit",
+    care: "Machine wash cold, tumble dry low.",
+    sizes: ["4-5Y", "6-7Y", "8-9Y", "10-12Y"],
+    colors: [
+      { name: "Sunset Orange", hex: "#ea580c" },
+      { name: "Heather Grey", hex: "#9ca3af" },
+    ],
+    isFeatured: true,
+    inStock: true,
+    stockCount: 30,
+    sku: "FD-KD-TEE-01",
+    tryOnEnabled: true,
+    tryOnCategory: "clothing",
+    tryOnCompatibleAvatars: ["child"],
+    tryOnOverlay: "/trial-room/overlays/tee-child.svg",
+    tryOnPosition: { x: 50, y: 50 },
+    tryOnScale: 1.0,
+    tryOnZIndex: 20,
+  },
+  {
+    id: "prod-tryon-sneakers-white",
+    name: "Classic Court Minimalist Leather Sneakers",
+    categoryId: "cat-uncategorized",
+    category: "Shoes",
+    categoryPath: "Footwear > Sneakers",
+    price: 3450,
+    originalPrice: 3950,
+    badge: "Best Seller",
+    rating: 4.9,
+    reviewCount: 86,
+    images: [
+      "https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?auto=format&fit=crop&w=800&q=80",
+    ],
+    description:
+      "Handcrafted low-top sneakers in supple white full-grain leather with a durable vulcanized rubber cupsole. Features memory-foam cushioned insoles for comfortable all-day walking.",
+    details: [
+      "Supple full-grain calf leather upper",
+      "Anti-slip natural rubber cupsole",
+      "Removable memory foam insole with arch support",
+      "Reinforced waxed cotton flat laces",
+    ],
+    material: "Full-Grain Leather, Natural Rubber",
+    fit: "True to size",
+    care: "Wipe with damp cloth and apply neutral leather conditioner.",
+    sizes: ["40", "41", "42", "43", "44", "45"],
+    colors: [
+      { name: "Optic White", hex: "#f8fafc" },
+      { name: "Monochrome Black", hex: "#0f172a" },
+    ],
+    isFeatured: true,
+    inStock: true,
+    stockCount: 45,
+    sku: "FD-SH-SNK-01",
+    tryOnEnabled: true,
+    tryOnCategory: "shoes",
+    tryOnCompatibleAvatars: ["male", "female"],
+    tryOnOverlay: "/trial-room/overlays/sneakers-white.svg",
+    tryOnPosition: { x: 50, y: 50 },
+    tryOnScale: 1.0,
+    tryOnZIndex: 30,
+  },
+  {
+    id: "prod-tryon-shoes-oxford",
+    name: "Hand-Burnished Heritage Leather Oxfords",
+    categoryId: "cat-uncategorized",
+    category: "Shoes",
+    categoryPath: "Footwear > Formal",
+    price: 4650,
+    originalPrice: 5200,
+    badge: "Trending",
+    rating: 4.8,
+    reviewCount: 42,
+    images: [
+      "https://images.unsplash.com/photo-1614252235316-8c857d38b5f4?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1533867617858-e7b97e060509?auto=format&fit=crop&w=800&q=80",
+    ],
+    description:
+      "Timeless cap-toe Oxford dress shoes crafted from hand-burnished brown leather. Goodyear-welted construction with stacked leather heel, perfect for formal occasions, weddings, and executive meetings.",
+    details: [
+      "Full-grain crust leather with artisanal burnished finish",
+      "Goodyear-welted resoleable construction",
+      "Full leather interior lining and sockliner",
+      "Chiseled almond toe silhouette",
+    ],
+    material: "100% Genuine Leather",
+    fit: "Classic D-width formal fit",
+    care: "Polish with matching cream polish and buff with horsehair brush.",
+    sizes: ["40", "41", "42", "43", "44"],
+    colors: [
+      { name: "Heritage Brown", hex: "#451a03" },
+      { name: "Ebony Black", hex: "#171717" },
+    ],
+    isFeatured: true,
+    inStock: true,
+    stockCount: 22,
+    sku: "FD-SH-OXF-02",
+    tryOnEnabled: true,
+    tryOnCategory: "shoes",
+    tryOnCompatibleAvatars: ["male", "female"],
+    tryOnOverlay: "/trial-room/overlays/shoes-leather.svg",
+    tryOnPosition: { x: 50, y: 50 },
+    tryOnScale: 1.0,
+    tryOnZIndex: 30,
+  },
+  {
+    id: "prod-tryon-child-shoes",
+    name: "Junior Flexgrip Canvas Low-Top Sneakers",
+    categoryId: "cat-uncategorized",
+    category: "Shoes",
+    categoryPath: "Kids > Footwear",
+    price: 1650,
+    originalPrice: 1950,
+    badge: "New",
+    rating: 4.8,
+    reviewCount: 27,
+    images: [
+      "https://images.unsplash.com/photo-1514989940723-e8e51635b782?auto=format&fit=crop&w=800&q=80",
+    ],
+    description:
+      "Durable, breathable canvas low-tops featuring dual elastic gore slip-on convenience and a high-traction rubber toe guard.",
+    details: [
+      "Heavyweight washable cotton canvas",
+      "Reinforced protective rubber toe bumper",
+      "Non-marking rubber tread outsole",
+    ],
+    material: "Cotton Canvas, Rubber",
+    fit: "Comfort Kids Fit",
+    care: "Spot clean with gentle soap and water.",
+    sizes: ["28", "29", "30", "31", "32", "33"],
+    colors: [
+      { name: "Ocean Cerulean", hex: "#0284c7" },
+      { name: "Crimson Red", hex: "#e11d48" },
+    ],
+    isFeatured: false,
+    inStock: true,
+    stockCount: 35,
+    sku: "FD-KD-SH-03",
+    tryOnEnabled: true,
+    tryOnCategory: "shoes",
+    tryOnCompatibleAvatars: ["child"],
+    tryOnOverlay: "/trial-room/overlays/shoes-child.svg",
+    tryOnPosition: { x: 50, y: 50 },
+    tryOnScale: 1.0,
+    tryOnZIndex: 30,
+  },
+  {
+    id: "prod-tryon-aviator-glasses",
+    name: "Gold-Trim Polarized Aviator Sunglasses",
+    categoryId: "cat-uncategorized",
+    category: "Glasses",
+    categoryPath: "Accessories > Eyewear",
+    price: 1850,
+    originalPrice: 2200,
+    badge: "Best Seller",
+    rating: 4.9,
+    reviewCount: 74,
+    images: [
+      "https://images.unsplash.com/photo-1511499767150-a48a237f0083?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&w=800&q=80",
+    ],
+    description:
+      "Iconic teardrop aviator frame crafted from ultra-lightweight electroplated stainless steel with TAC polarized lenses offering 100% UV400 protection.",
+    details: [
+      "TAC polarized shatter-resistant scratch-proof lenses",
+      "UV400 Category 3 sun glare reduction",
+      "Adjustable medical-grade silicone nose pads",
+      "Includes microfiber pouch and protective hard case",
+    ],
+    material: "Stainless Steel, TAC Polarized",
+    fit: "Universal Medium Fit",
+    care: "Clean with included microfiber cloth. Keep in protective case.",
+    sizes: ["One Size"],
+    colors: [
+      { name: "Gold / Smoke Grey", hex: "#d97706" },
+      { name: "Matte Black", hex: "#111827" },
+    ],
+    isFeatured: true,
+    inStock: true,
+    stockCount: 50,
+    sku: "FD-EYE-AV-01",
+    tryOnEnabled: true,
+    tryOnCategory: "glasses",
+    tryOnCompatibleAvatars: ["male", "female"],
+    tryOnOverlay: "/trial-room/overlays/glasses-aviator.svg",
+    tryOnPosition: { x: 50, y: 50 },
+    tryOnScale: 1.0,
+    tryOnZIndex: 50,
+  },
+  {
+    id: "prod-tryon-round-glasses",
+    name: "Handcrafted Acetate Round Spectacles",
+    categoryId: "cat-uncategorized",
+    category: "Glasses",
+    categoryPath: "Accessories > Eyewear",
+    price: 1450,
+    badge: "Trending",
+    rating: 4.8,
+    reviewCount: 51,
+    images: [
+      "https://images.unsplash.com/photo-1591076482161-42ce6da69f67?auto=format&fit=crop&w=800&q=80",
+    ],
+    description:
+      "Modern retro round spectacles crafted with premium Italian cellulose acetate and blue-light filtering clear lenses for screen comfort.",
+    details: [
+      "Custom cellulose acetate with 5-barrel hinges",
+      "Blue light filtering zero-power clear lenses",
+      "Ergonomic keyhole bridge for all-day comfort",
+    ],
+    material: "Cellulose Acetate",
+    fit: "Universal Fit",
+    care: "Wipe with lens cleaner cloth.",
+    sizes: ["One Size"],
+    colors: [
+      { name: "Classic Tortoise", hex: "#1c1917" },
+      { name: "Crystal Amber", hex: "#b45309" },
+    ],
+    isFeatured: false,
+    inStock: true,
+    stockCount: 40,
+    sku: "FD-EYE-RND-02",
+    tryOnEnabled: true,
+    tryOnCategory: "glasses",
+    tryOnCompatibleAvatars: ["male", "female", "child"],
+    tryOnOverlay: "/trial-room/overlays/glasses-round.svg",
+    tryOnPosition: { x: 50, y: 50 },
+    tryOnScale: 1.0,
+    tryOnZIndex: 50,
+  },
+  {
+    id: "prod-tryon-baseball-cap",
+    name: "Atelier Embroidered Washed Twill Cap",
+    categoryId: "cat-uncategorized",
+    category: "Caps",
+    categoryPath: "Accessories > Headwear",
+    price: 850,
+    originalPrice: 1100,
+    badge: "Trending",
+    rating: 4.9,
+    reviewCount: 63,
+    images: [
+      "https://images.unsplash.com/photo-1588850561407-ed78c282e89b?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1575428652377-a2d80e2277fc?auto=format&fit=crop&w=800&q=80",
+    ],
+    description:
+      "6-panel unstructured dad cap made from 100% garment-washed cotton twill with an embroidered SilkenDrift atelier crest and brass strap clasp.",
+    details: [
+      "100% heavy garment-washed cotton twill",
+      "Pre-curved brim with interior moisture sweatband",
+      "Embossed antique brass slider buckle closure",
+      "Ventilation eyelets for cooling airflow",
+    ],
+    material: "100% Washed Cotton Twill",
+    fit: "Adjustable 54-62cm",
+    care: "Hand wash cold, reshape and air dry.",
+    sizes: ["Adjustable"],
+    colors: [
+      { name: "Washed Navy", hex: "#1e293b" },
+      { name: "Heritage Rust", hex: "#ea580c" },
+    ],
+    isFeatured: true,
+    inStock: true,
+    stockCount: 60,
+    sku: "FD-CAP-TW-01",
+    tryOnEnabled: true,
+    tryOnCategory: "cap",
+    tryOnCompatibleAvatars: ["male", "female", "child"],
+    tryOnOverlay: "/trial-room/overlays/cap-baseball.svg",
+    tryOnPosition: { x: 50, y: 50 },
+    tryOnScale: 1.0,
+    tryOnZIndex: 40,
+  },
+  {
+    id: "prod-tryon-wool-beanie",
+    name: "Merino Wool Ribbed Winter Beanie",
+    categoryId: "cat-uncategorized",
+    category: "Caps",
+    categoryPath: "Accessories > Headwear",
+    price: 950,
+    badge: "New",
+    rating: 4.8,
+    reviewCount: 39,
+    images: [
+      "https://images.unsplash.com/photo-1576871337632-b9aef4c17ab9?auto=format&fit=crop&w=800&q=80",
+    ],
+    description:
+      "Chunky ribbed watch cap knitted from 100% extrafine merino wool. Delivers soft, non-itchy warmth with an adjustable fold-over cuff.",
+    details: [
+      "100% extrafine non-mulesed merino wool",
+      "7-gauge ribbed knit with optimal stretch recovery",
+      "Fold-up cuff with woven logo label",
+    ],
+    material: "100% Extrafine Merino Wool",
+    fit: "Snug Stretch Fit",
+    care: "Hand wash with wool detergent, dry flat.",
+    sizes: ["One Size"],
+    colors: [
+      { name: "Terracotta Orange", hex: "#ea580c" },
+      { name: "Charcoal Heather", hex: "#374151" },
+    ],
+    isFeatured: false,
+    inStock: true,
+    stockCount: 45,
+    sku: "FD-CAP-BN-02",
+    tryOnEnabled: true,
+    tryOnCategory: "cap",
+    tryOnCompatibleAvatars: ["male", "female", "child"],
+    tryOnOverlay: "/trial-room/overlays/cap-beanie.svg",
+    tryOnPosition: { x: 50, y: 50 },
+    tryOnScale: 1.0,
+    tryOnZIndex: 40,
   },
 ];
 

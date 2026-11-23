@@ -39,6 +39,8 @@ import {
   normalizeRole,
   isStaffRole,
   isSuperAdmin,
+  inferRoleFromEmail,
+  getUserProfileFromFirestore,
   getRoleAllowedTabs,
   getRoleConfig,
   fetchSpotlightBannersFromFirestore,
@@ -136,6 +138,7 @@ export default function AdminDashboardPage() {
   const [isAddProductOpen, setIsAddProductOpen] = useState(false);
   const [isAddCategoryOpen, setIsAddCategoryOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [isCheckingRole, setIsCheckingRole] = useState(false);
 
   // Datasets
   const [loadingData, setLoadingData] = useState(true);
@@ -199,7 +202,7 @@ export default function AdminDashboardPage() {
         fetchShippingSettings(),
         fetchCouponsFromFirestore(),
         fetchSpotlightBannersFromFirestore(),
-        fetchStoreSettings(),
+        fetchStoreSettings(true),
         fetchContactMessagesFromFirestore(),
         fetchAllNewsletterSubscribers(),
         fetchReturnExchangeRequests(),
@@ -235,6 +238,48 @@ export default function AdminDashboardPage() {
       loadAllAdminData();
     }
   }, [isStaff]);
+
+  // Auto-verify role if user is signed in with staff credentials but currently marked as customer
+  useEffect(() => {
+    if (user && !isStaff) {
+      const verified = inferRoleFromEmail(user.email, user.role);
+      if (isStaffRole(verified)) {
+        getUserProfileFromFirestore(user.uid, user.email).then((profile) => {
+          const finalRole = profile?.role || verified;
+          if (isStaffRole(finalRole)) {
+            dispatch(setUser({ ...user, role: finalRole }));
+            toast.success(`Access granted! Recognized as ${getRoleConfig(finalRole).label}.`);
+          }
+        });
+      }
+    }
+  }, [user, isStaff, dispatch]);
+
+  const handleRecheckRole = async () => {
+    if (!user) return;
+    setIsCheckingRole(true);
+    try {
+      const profile = await getUserProfileFromFirestore(user.uid, user.email);
+      const rawRole = profile?.role;
+      const finalRole =
+        rawRole && isStaffRole(rawRole)
+          ? normalizeRole(rawRole)
+          : inferRoleFromEmail(user.email, rawRole);
+
+      dispatch(setUser({ ...user, role: finalRole }));
+
+      if (isStaffRole(finalRole)) {
+        toast.success(`Permission confirmed as ${getRoleConfig(finalRole).label}!`);
+      } else {
+        toast.error(`"${user.email}" is registered as a customer. Contact an administrator.`);
+      }
+    } catch (err: unknown) {
+      const error = err as Error;
+      toast.error(error.message || "Failed to verify role.");
+    } finally {
+      setIsCheckingRole(false);
+    }
+  };
 
   // Ensure current tab is permitted for the user's role
   useEffect(() => {
@@ -321,9 +366,18 @@ export default function AdminDashboardPage() {
                 </div>
 
                 <div className="space-y-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={handleRecheckRole}
+                    disabled={isCheckingRole}
+                    className="w-full py-3 px-4 rounded-xl bg-orange-600 hover:bg-orange-700 active:scale-98 text-white font-bold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    <ArrowPathIcon className={`size-4 ${isCheckingRole ? "animate-spin" : ""}`} />
+                    <span>{isCheckingRole ? "Verifying Staff Permissions..." : "⚡ Re-check Staff Permissions"}</span>
+                  </button>
                   <Link
                     to="/"
-                    className="w-full py-3 px-4 rounded-xl bg-orange-600 hover:bg-orange-700 active:scale-98 text-white font-bold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full py-2.5 px-4 rounded-xl border border-stone-200 dark:border-neutral-800 hover:bg-stone-100 dark:hover:bg-neutral-800 text-gray-700 dark:text-neutral-300 font-semibold text-xs transition flex items-center justify-center gap-2 cursor-pointer"
                   >
                     &larr; Return to Storefront
                   </Link>

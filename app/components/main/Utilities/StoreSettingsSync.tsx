@@ -6,6 +6,7 @@ import {
 } from "~/redux/features/storeSettingsSlice";
 import {
   type StoreGeneralSettings,
+  subscribeToStoreSettings,
 } from "~/firebase";
 
 export const DEFAULT_FAVICON = "/favicon.ico";
@@ -78,6 +79,14 @@ export default function StoreSettingsSync({
       dispatch(loadStoreSettings());
     }
   }, [dispatch, initialSettings]);
+
+  // Real-time live listener from Cloud Firestore: updates all client UI instantly when settings change
+  useEffect(() => {
+    const unsubscribe = subscribeToStoreSettings((liveSettings) => {
+      dispatch(setStoreSettings(liveSettings));
+    });
+    return () => unsubscribe();
+  }, [dispatch]);
 
   // Synchronize document favicon whenever the favicon URL changes
   useEffect(() => {

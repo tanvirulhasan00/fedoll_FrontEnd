@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="100%" height="100%" fill="none" className="select-none">
+  <defs>
+    <filter id="hoodieBlackShadow" x="-15%" y="-10%" width="130%" height="120%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000000" flood-opacity="0.35" />
+    </filter>
+    <linearGradient id="blackFleece" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#27272A" />
+      <stop offset="40%" stop-color="#18181B" />
+      <stop offset="100%" stop-color="#09090B" />
+    </linearGradient>
+    <linearGradient id="blackSleeveFleece" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#27272A" />
+      <stop offset="100%" stop-color="#121215" />
+    </linearGradient>
+  </defs>
+
+  <g id="clothing-hoodie-black" filter="url(#hoodieBlackShadow)">
+    <!-- Inner Hood -->
+    <path d="M162 165 C172 138 228 138 238 165 C254 182 258 205 242 215 L230 192 C222 186 178 186 170 192 L158 215 C142 205 146 182 162 165 Z" fill="#09090B" stroke="#27272A" stroke-width="1.2" />
+
+    <!-- Outer Hood Rolled Collar -->
+    <path d="M168 185 C178 174 222 174 232 185 C242 195 240 212 230 216 C220 205 180 205 170 216 C160 212 158 195 168 185 Z" fill="url(#blackFleece)" stroke="#27272A" stroke-width="1.2" />
+
+    <!-- Left Sleeve -->
+    <path d="M125 190 L95 255 L90 350 C88 365 95 378 106 378 L124 378 C131 378 133 368 131 356 L138 276 L144 215 Z" fill="url(#blackSleeveFleece)" stroke="#27272A" stroke-width="1.2" />
+    <!-- Left Cuff -->
+    <path d="M92 358 L126 358 L124 378 L90 378 Z" fill="#09090B" stroke="#27272A" stroke-width="1" />
+
+    <!-- Right Sleeve -->
+    <path d="M275 190 L305 255 L310 350 C312 365 305 378 294 378 L276 378 C269 378 267 368 269 356 L262 276 L256 215 Z" fill="url(#blackSleeveFleece)" stroke="#27272A" stroke-width="1.2" />
+    <!-- Right Cuff -->
+    <path d="M274 358 L308 358 L310 378 L276 378 Z" fill="#09090B" stroke="#27272A" stroke-width="1" />
+
+    <!-- Main Torso Body -->
+    <path d="M142 208 L180 196 C192 194 208 194 220 196 L258 208 L256 414 C256 422 249 428 240 428 L160 428 C151 428 144 422 144 414 Z" fill="url(#blackFleece)" stroke="#27272A" stroke-width="1.2" />
+
+    <!-- Kangaroo Pouch -->
+    <path d="M164 336 L236 336 L246 398 L154 398 Z" fill="url(#blackSleeveFleece)" stroke="#27272A" stroke-width="1.4" />
+    <line x1="164" y1="336" x2="154" y2="398" stroke="#3F3F46" stroke-width="1.5" stroke-linecap="round" />
+    <line x1="236" y1="336" x2="246" y2="398" stroke="#3F3F46" stroke-width="1.5" stroke-linecap="round" />
+
+    <!-- Drawstrings with Silver Metal Aglets -->
+    <path d="M186 200 L183 252 L185 264" stroke="#D4D4D8" stroke-width="2.2" stroke-linecap="round" />
+    <rect x="183.5" y="264" width="3" height="7" rx="1" fill="#A1A1AA" stroke="#71717A" stroke-width="0.5" />
+    <path d="M214 200 L217 252 L215 264" stroke="#D4D4D8" stroke-width="2.2" stroke-linecap="round" />
+    <rect x="213.5" y="264" width="3" height="7" rx="1" fill="#A1A1AA" stroke="#71717A" stroke-width="0.5" />
+
+    <!-- Ribbed Bottom Hem Waistband -->
+    <rect x="144" y="412" width="112" height="20" rx="3" fill="#09090B" stroke="#27272A" stroke-width="1" />
+  </g>
+</svg>

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="100%" height="100%" fill="none" className="select-none">
+  <defs>
+    <filter id="aviatorShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000000" flood-opacity="0.35" />
+    </filter>
+    <linearGradient id="aviatorLens" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b" stop-opacity="0.9" />
+      <stop offset="70%" stop-color="#0f172a" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#334155" stop-opacity="0.75" />
+    </linearGradient>
+  </defs>
+
+  <g id="glasses-aviator" filter="url(#aviatorShadow)">
+    <!-- Gold / Brass Frame Brow Bar -->
+    <path d="M176 86 L224 86" stroke="#d97706" stroke-width="1.8" stroke-linecap="round" />
+    <path d="M178 91 L222 91" stroke="#b45309" stroke-width="1.2" stroke-linecap="round" />
+
+    <!-- Left Teardrop Lens & Rim -->
+    <path d="M176 90 C170 90 168 98 168 102 C168 108 174 112 182 112 C190 112 196 106 196 98 C196 92 190 90 176 90 Z" fill="url(#aviatorLens)" stroke="#d97706" stroke-width="1.8" />
+    <!-- Specular Highlight -->
+    <path d="M172 94 Q178 96 182 106" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5" stroke-linecap="round" />
+
+    <!-- Bridge -->
+    <path d="M196 93 Q200 91 204 93" stroke="#d97706" stroke-width="2" stroke-linecap="round" />
+
+    <!-- Right Teardrop Lens & Rim -->
+    <path d="M224 90 C230 90 232 98 232 102 C232 108 226 112 218 112 C210 112 204 106 204 98 C204 92 210 90 224 90 Z" fill="url(#aviatorLens)" stroke="#d97706" stroke-width="1.8" />
+    <!-- Specular Highlight -->
+    <path d="M228 94 Q222 96 218 106" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5" stroke-linecap="round" />
+
+    <!-- Temples / Arms -->
+    <path d="M168 94 L160 92" stroke="#b45309" stroke-width="1.5" stroke-linecap="round" />
+    <path d="M232 94 L240 92" stroke="#b45309" stroke-width="1.5" stroke-linecap="round" />
+  </g>
+</svg>

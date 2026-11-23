@@ -13,6 +13,8 @@ import {
   type ProductCategoryItem,
   type ProductColor,
   type ProductVariant,
+  type TryOnCategory,
+  type TryOnAvatarGender,
 } from "~/firebase";
 import { AdminSidebar, type AdminTab } from "~/components/admin/AdminSidebar";
 import {
@@ -34,6 +36,7 @@ import { toast } from "sonner";
 import { Spinner } from "~/components/ui/spinner";
 import ThemeToggle from "~/components/main/Utilities/ThemeToggle";
 import { ProductFormSkeleton } from "~/components/main/Skeletons";
+import AdminAiOverlayModal from "~/components/admin/AdminAiOverlayModal";
 
 interface FormColorItem {
   name: string;
@@ -104,6 +107,15 @@ export default function AdminProductFormPage() {
   const [formMaterial, setFormMaterial] = useState("100% Cotton");
   const [formFit, setFormFit] = useState("Modern Tailored Fit");
   const [formSizes, setFormSizes] = useState<string[]>(["S", "M", "L", "XL"]);
+
+  // 2D Virtual Trial Room Settings
+  const [formTryOnEnabled, setFormTryOnEnabled] = useState(false);
+  const [formTryOnCategory, setFormTryOnCategory] = useState<TryOnCategory>("clothing");
+  const [formTryOnAvatars, setFormTryOnAvatars] = useState<TryOnAvatarGender[]>(["male", "female"]);
+  const [formTryOnOverlay, setFormTryOnOverlay] = useState("");
+  const [formTryOnScale, setFormTryOnScale] = useState<number>(1.0);
+  const [formTryOnZIndex, setFormTryOnZIndex] = useState<number | "">("");
+  const [aiOverlayModalOpen, setAiOverlayModalOpen] = useState(false);
 
   // Color Variations & Variant-wise Images
   const [formColors, setFormColors] = useState<FormColorItem[]>([
@@ -267,6 +279,12 @@ export default function AdminProductFormPage() {
             setFormDescription(foundProduct.description || "");
             setFormMaterial(foundProduct.material || "100% Cotton");
             setFormFit(foundProduct.fit || "Standard Fit");
+            setFormTryOnEnabled(Boolean(foundProduct.tryOnEnabled));
+            setFormTryOnCategory(foundProduct.tryOnCategory || "clothing");
+            setFormTryOnAvatars(foundProduct.tryOnCompatibleAvatars || ["male", "female"]);
+            setFormTryOnOverlay(foundProduct.tryOnOverlay || "");
+            setFormTryOnScale(foundProduct.tryOnScale || 1.0);
+            setFormTryOnZIndex(foundProduct.tryOnZIndex ?? "");
             const activeSizes = foundProduct.sizes || ["M", "L"];
             setFormSizes(activeSizes);
 
@@ -713,6 +731,12 @@ export default function AdminProductFormPage() {
       rating: editingProduct?.rating || 4.8,
       reviewCount: editingProduct?.reviewCount || 14,
       sku: editingProduct?.sku || `FED-${Math.floor(1000 + Math.random() * 9000)}`,
+      tryOnEnabled: formTryOnEnabled,
+      tryOnCategory: formTryOnCategory,
+      tryOnCompatibleAvatars: formTryOnAvatars,
+      tryOnOverlay: normalizeGoogleDriveImageUrl(formTryOnOverlay.trim()) || formTryOnOverlay.trim() || undefined,
+      tryOnScale: Number(formTryOnScale) || 1.0,
+      tryOnZIndex: formTryOnZIndex === "" ? undefined : Number(formTryOnZIndex),
     };
 
     try {
@@ -1545,6 +1569,180 @@ export default function AdminProductFormPage() {
                   </table>
                 </div>
               </div>
+
+              {/* 2D Virtual Trial Room Settings Card */}
+              <div className="bg-white dark:bg-neutral-900 rounded-3xl border border-gray-200/80 dark:border-neutral-800 p-6 space-y-5 shadow-xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100 dark:border-neutral-800">
+                  <div className="flex items-center gap-3">
+                    <div className="size-9 rounded-2xl bg-orange-100 dark:bg-orange-950/60 flex items-center justify-center text-orange-600 dark:text-orange-400">
+                      <SparklesIcon className="size-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                        <span>2D Virtual Trial Room Settings</span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400">
+                          Feature
+                        </span>
+                      </h3>
+                      <p className="text-xs text-gray-500 dark:text-neutral-400">
+                        Enable this garment to be previewed on 2D Male, Female, or Child models.
+                      </p>
+                    </div>
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formTryOnEnabled}
+                      onChange={(e) => setFormTryOnEnabled(e.target.checked)}
+                      className="size-4.5 rounded text-orange-600 focus:ring-orange-500 cursor-pointer"
+                    />
+                    <span className="text-xs font-bold text-gray-800 dark:text-neutral-200">
+                      Enable in Trial Room
+                    </span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Category */}
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 dark:text-neutral-300 mb-1.5">
+                      Trial Room Category
+                    </label>
+                    <select
+                      value={formTryOnCategory}
+                      onChange={(e) => setFormTryOnCategory(e.target.value as TryOnCategory)}
+                      className="w-full px-3 py-2 text-xs bg-stone-50 dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700 rounded-xl text-gray-800 dark:text-neutral-200 font-semibold focus:outline-none focus:ring-2 focus:ring-orange-600 cursor-pointer"
+                    >
+                      <option value="clothing">👕 Clothing / Apparel</option>
+                      <option value="shoes">👟 Shoes / Footwear</option>
+                      <option value="glasses">👓 Glasses / Eyewear</option>
+                      <option value="cap">🧢 Caps / Headwear</option>
+                    </select>
+                  </div>
+
+                  {/* Compatible Avatars */}
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 dark:text-neutral-300 mb-1.5">
+                      Compatible Models
+                    </label>
+                    <div className="flex items-center gap-3 pt-1">
+                      {(["male", "female", "child"] as TryOnAvatarGender[]).map((gender) => {
+                        const checked = formTryOnAvatars.includes(gender);
+                        return (
+                          <label key={gender} className="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer text-stone-700 dark:text-neutral-300">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setFormTryOnAvatars([...formTryOnAvatars, gender]);
+                                } else {
+                                  setFormTryOnAvatars(formTryOnAvatars.filter((g) => g !== gender));
+                                }
+                              }}
+                              className="size-3.5 rounded text-orange-600 focus:ring-orange-500 cursor-pointer"
+                            />
+                            <span className="capitalize">{gender}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Transparent PNG Overlay URL & AI Generator */}
+                  <div className="md:col-span-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-1.5">
+                      <label className="block text-xs font-bold text-gray-700 dark:text-neutral-300">
+                        Transparent PNG Overlay Asset URL / Path
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setAiOverlayModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-700 hover:to-amber-700 text-white text-xs font-bold shadow-xs transition cursor-pointer self-start sm:self-auto"
+                      >
+                        <SparklesIcon className="size-3.5" />
+                        <span>Create 2D Overlay with AI</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={formTryOnOverlay}
+                        onChange={(e) => setFormTryOnOverlay(e.target.value)}
+                        placeholder="/trial-room/overlays/hoodie-navy.svg or https://.../overlay.png"
+                        className="flex-1 px-3 py-2 text-xs font-mono bg-stone-50 dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700 rounded-xl text-gray-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-orange-600"
+                      />
+                      {formTryOnOverlay && (
+                        <button
+                          type="button"
+                          onClick={() => setFormTryOnOverlay("")}
+                          title="Clear overlay"
+                          className="p-2 rounded-xl bg-stone-100 hover:bg-rose-50 dark:bg-neutral-800 dark:hover:bg-rose-950/40 text-stone-500 hover:text-rose-600 transition cursor-pointer"
+                        >
+                          <XMarkIcon className="size-4" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Overlay Preview if available */}
+                    {formTryOnOverlay && (
+                      <div className="mt-2.5 p-2 rounded-xl border border-stone-200 dark:border-neutral-800 bg-stone-900 flex items-center gap-3">
+                        <div className="size-12 rounded-lg bg-black/60 border border-white/10 overflow-hidden flex items-center justify-center p-1 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:8px_8px]">
+                          <img
+                            src={formTryOnOverlay}
+                            alt="Overlay preview"
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                        <div className="text-[11px] text-stone-300 min-w-0 flex-1">
+                          <p className="font-bold text-white flex items-center gap-1">
+                            <CheckIcon className="size-3.5 text-emerald-400" />
+                            <span>2D Overlay Attached</span>
+                          </p>
+                          <p className="truncate text-stone-400 font-mono text-[10px]">
+                            {formTryOnOverlay}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    <p className="text-[11px] text-gray-400 mt-1">
+                      Click &quot;Create 2D Overlay with AI&quot; to automatically isolate the garment, remove the background, and configure trial-room positioning from your product image.
+                    </p>
+                  </div>
+
+                  {/* Scale & Z-Index */}
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 dark:text-neutral-300 mb-1.5">
+                      Overlay Scale Multiplier (Default: 1.0)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      min="0.5"
+                      max="2.0"
+                      value={formTryOnScale}
+                      onChange={(e) => setFormTryOnScale(Number(e.target.value))}
+                      className="w-full px-3 py-2 text-xs bg-stone-50 dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700 rounded-xl text-gray-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-orange-600"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 dark:text-neutral-300 mb-1.5">
+                      Custom Layer Z-Index (Optional)
+                    </label>
+                    <input
+                      type="number"
+                      value={formTryOnZIndex}
+                      onChange={(e) => setFormTryOnZIndex(e.target.value === "" ? "" : Number(e.target.value))}
+                      placeholder="Auto (20 for Clothes, 30 for Shoes, 40 for Caps, 50 for Glasses)"
+                      className="w-full px-3 py-2 text-xs bg-stone-50 dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700 rounded-xl text-gray-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-orange-600"
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* Sidebar Cards (4 Columns) */}
@@ -1767,6 +1965,30 @@ export default function AdminProductFormPage() {
           </form>
         </main>
       </div>
+
+      {/* AI 2D Overlay Generator Modal */}
+      <AdminAiOverlayModal
+        isOpen={aiOverlayModalOpen}
+        onClose={() => setAiOverlayModalOpen(false)}
+        productName={formName}
+        currentOverlay={formTryOnOverlay}
+        availableImages={[
+          formPrimaryImage,
+          formSecondaryImage,
+          ...formGalleryImages,
+          ...formColors.flatMap((c) => c.images || []),
+        ].filter(Boolean)}
+        onApplyOverlay={({ overlayUrl, category, compatibleAvatars, scale, zIndex }) => {
+          setFormTryOnEnabled(true);
+          setFormTryOnOverlay(overlayUrl);
+          setFormTryOnCategory(category);
+          setFormTryOnAvatars(compatibleAvatars);
+          setFormTryOnScale(scale);
+          if (zIndex !== undefined) {
+            setFormTryOnZIndex(zIndex);
+          }
+        }}
+      />
     </div>
   );
 }

@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="100%" height="100%" fill="none" className="select-none">
+  <defs>
+    <linearGradient id="maleSkinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E5D6C8" />
+      <stop offset="50%" stop-color="#D9C5B2" />
+      <stop offset="100%" stop-color="#CBB4A0" />
+    </linearGradient>
+    <linearGradient id="hairGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2D231E" />
+      <stop offset="100%" stop-color="#1A1412" />
+    </linearGradient>
+    <linearGradient id="maleBaseTee" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#262626" />
+      <stop offset="100%" stop-color="#171717" />
+    </linearGradient>
+    <linearGradient id="maleJeansGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E293B" />
+      <stop offset="50%" stop-color="#0F172A" />
+      <stop offset="100%" stop-color="#090D16" />
+    </linearGradient>
+    <linearGradient id="sneakerGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="70%" stop-color="#E2E8F0" />
+      <stop offset="100%" stop-color="#CBD5E1" />
+    </linearGradient>
+    <filter id="humanShadow" x="-15%" y="-10%" width="130%" height="120%">
+      <feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#000000" flood-opacity="0.3" />
+    </filter>
+  </defs>
+
+  <!-- Studio Pedestal Floor Soft Shadow -->
+  <ellipse cx="200" cy="775" rx="110" ry="16" fill="#000000" fill-opacity="0.4" />
+  <ellipse cx="200" cy="775" rx="70" ry="10" fill="#000000" fill-opacity="0.6" />
+
+  <!-- Male Model Group -->
+  <g id="male-human-model" filter="url(#humanShadow)">
+    <!-- Base Lower Body: Tailored Dark Denim Jeans -->
+    <!-- Left Leg Jean -->
+    <path d="M152 385 L144 520 C140 570 148 640 152 735 L190 735 C192 640 196 570 198 520 L198 420 Z" fill="url(#maleJeansGrad)" />
+    <!-- Right Leg Jean -->
+    <path d="M202 420 L202 520 C204 570 208 640 210 735 L248 735 C252 640 260 570 256 520 L248 385 Z" fill="url(#maleJeansGrad)" />
+    <!-- Crotch & Waistband -->
+    <path d="M148 385 C170 388 230 388 252 385 L248 425 C230 435 215 445 200 450 C185 445 170 435 152 425 Z" fill="url(#maleJeansGrad)" />
+    <!-- Waistband Detail & Belt Loops -->
+    <path d="M149 385 C175 389 225 389 251 385 L252 396 C225 400 175 400 148 396 Z" fill="#0F172A" stroke="#334155" stroke-width="0.8" />
+    <line x1="168" y1="385" x2="168" y2="397" stroke="#475569" stroke-width="2" />
+    <line x1="200" y1="386" x2="200" y2="400" stroke="#475569" stroke-width="2" />
+    <line x1="232" y1="385" x2="232" y2="397" stroke="#475569" stroke-width="2" />
+    <!-- Fly Stitching -->
+    <path d="M200 398 L200 422 C197 428 191 432 186 433" stroke="#334155" stroke-width="1.2" stroke-linecap="round" fill="none" />
+    <!-- Inseam / Outseam & Knee Folds -->
+    <path d="M150 405 C146 470 144 540 152 735" stroke="#1E293B" stroke-width="1.2" fill="none" />
+    <path d="M250 405 C254 470 256 540 248 735" stroke="#1E293B" stroke-width="1.2" fill="none" />
+    <path d="M165 565 C172 562 180 562 187 565" stroke="#334155" stroke-width="1.2" stroke-linecap="round" fill="none" opacity="0.6" />
+    <path d="M213 565 C220 562 228 562 235 565" stroke="#334155" stroke-width="1.2" stroke-linecap="round" fill="none" opacity="0.6" />
+
+    <!-- Base Feet: Clean Studio Sneakers -->
+    <!-- Left Sneaker -->
+    <g id="left-sneaker">
+      <path d="M150 735 L146 752 C145 758 148 765 156 767 L192 767 C196 767 198 763 198 758 L194 735 Z" fill="url(#sneakerGrad)" />
+      <!-- Sneaker Sole -->
+      <path d="M145 762 L145 768 C145 771 149 773 155 773 L194 773 C198 773 200 770 199 766 L198 762 Z" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+      <!-- Sneaker Laces / Tongue -->
+      <path d="M168 735 L168 752" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" />
+      <line x1="163" y1="742" x2="173" y2="742" stroke="#64748B" stroke-width="1.2" />
+      <line x1="164" y1="747" x2="172" y2="747" stroke="#64748B" stroke-width="1.2" />
+    </g>
+    <!-- Right Sneaker -->
+    <g id="right-sneaker">
+      <path d="M206 735 L202 758 C202 763 204 767 208 767 L244 767 C252 765 255 758 254 752 L250 735 Z" fill="url(#sneakerGrad)" />
+      <!-- Sneaker Sole -->
+      <path d="M201 762 L202 766 C201 770 203 773 207 773 L246 773 C252 773 255 771 255 768 L255 762 Z" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+      <!-- Sneaker Laces / Tongue -->
+      <path d="M232 735 L232 752" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" />
+      <line x1="227" y1="742" x2="237" y2="742" stroke="#64748B" stroke-width="1.2" />
+      <line x1="228" y1="747" x2="236" y2="747" stroke="#64748B" stroke-width="1.2" />
+    </g>
+
+    <!-- Arms & Hands (Drawn under torso/sleeves) -->
+    <!-- Left Arm & Hand -->
+    <path d="M108 200 L96 310 C92 345 96 385 102 425 C104 433 110 437 116 437 C122 437 124 431 123 423 L118 360 L126 215 Z" fill="url(#maleSkinGrad)" />
+    <!-- Right Arm & Hand -->
+    <path d="M292 200 L304 310 C308 345 304 385 298 425 C296 433 290 437 284 437 C278 437 276 431 277 423 L282 360 L274 215 Z" fill="url(#maleSkinGrad)" />
+
+    <!-- Base Fitted Crewneck Tee (Neutral Studio Underlayer) -->
+    <g id="base-fitted-tee">
+      <!-- Shoulders & Torso Body -->
+      <path d="M178 178 L114 198 C108 200 106 208 108 218 L122 280 C124 286 130 288 136 284 L146 250 L148 385 C148 387 150 388 152 388 L248 388 C250 388 252 387 252 385 L254 250 L264 284 C270 288 276 286 278 280 L292 218 C294 208 292 200 286 198 L222 178 Z" fill="url(#maleBaseTee)" />
+      <!-- Ribbed Crewneck Collar -->
+      <path d="M178 178 C185 188 215 188 222 178 C216 172 184 172 178 178 Z" fill="#333333" stroke="#404040" stroke-width="1.5" />
+    </g>
+
+    <!-- Neck & Collarbone -->
+    <path d="M182 135 L182 176 C188 180 212 180 218 176 L218 135 Z" fill="url(#maleSkinGrad)" />
+    <!-- Subtle Trapezius / Clavicle Shading -->
+    <path d="M172 174 Q200 182 228 174" stroke="#B8A594" stroke-width="1.5" stroke-linecap="round" fill="none" opacity="0.6" />
+
+    <!-- Head, Face & Hair -->
+    <!-- Head Base -->
+    <path d="M166 84 C166 48 234 48 234 84 C234 118 222 142 200 142 C178 142 166 118 166 84 Z" fill="url(#maleSkinGrad)" />
+    <!-- Modern Textured Short Hair Cut -->
+    <path d="M164 78 C165 42 235 40 236 78 C234 66 222 52 200 52 C178 52 166 66 164 78 Z" fill="url(#hairGrad)" />
+    <path d="M163 76 C168 58 184 48 206 48 C226 48 238 60 237 76 C232 72 224 70 214 71 C196 72 182 76 163 76 Z" fill="#1A1412" />
+
+    <!-- Facial Contours -->
+    <!-- Eyes -->
+    <ellipse cx="186" cy="92" rx="4.5" ry="2" fill="#2E241E" />
+    <ellipse cx="214" cy="92" rx="4.5" ry="2" fill="#2E241E" />
+    <!-- Eyebrows -->
+    <path d="M179 86 Q187 84 194 86" stroke="#1A1412" stroke-width="2" stroke-linecap="round" />
+    <path d="M206 86 Q213 84 221 86" stroke="#1A1412" stroke-width="2" stroke-linecap="round" />
+    <!-- Nose -->
+    <path d="M200 90 L200 104 L204 106" stroke="#B09C8B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+    <!-- Lips -->
+    <path d="M192 118 Q200 121 208 118" stroke="#A87A6E" stroke-width="2.2" stroke-linecap="round" />
+    <!-- Ears -->
+    <path d="M165 90 C160 90 159 102 165 104" fill="url(#maleSkinGrad)" stroke="#B09C8B" stroke-width="1" />
+    <path d="M235 90 C240 90 241 102 235 104" fill="url(#maleSkinGrad)" stroke="#B09C8B" stroke-width="1" />
+  </g>
+</svg>

@@ -10,6 +10,7 @@ import aboutReducer from "./features/aboutSlice";
 import contactReducer from "./features/contactSlice";
 import productReducer from "./features/productSlice";
 import storeSettingsReducer from "./features/storeSettingsSlice";
+import trialRoomReducer from "./features/trialRoomSlice";
 
 export const store = configureStore({
   reducer: {
@@ -24,6 +25,7 @@ export const store = configureStore({
     about: aboutReducer,
     contact: contactReducer,
     products: productReducer,
+    trialRoom: trialRoomReducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({

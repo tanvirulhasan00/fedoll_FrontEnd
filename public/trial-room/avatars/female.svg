@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="100%" height="100%" fill="none" className="select-none">
+  <defs>
+    <linearGradient id="femaleSkinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EADED4" />
+      <stop offset="50%" stop-color="#DECEC2" />
+      <stop offset="100%" stop-color="#D0BCB0" />
+    </linearGradient>
+    <linearGradient id="femaleHairGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2D231E" />
+      <stop offset="100%" stop-color="#1A1412" />
+    </linearGradient>
+    <linearGradient id="femaleBaseTop" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#262626" />
+      <stop offset="100%" stop-color="#171717" />
+    </linearGradient>
+    <linearGradient id="femaleJeansGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E293B" />
+      <stop offset="50%" stop-color="#0F172A" />
+      <stop offset="100%" stop-color="#090D16" />
+    </linearGradient>
+    <linearGradient id="femaleSneakerGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="70%" stop-color="#E2E8F0" />
+      <stop offset="100%" stop-color="#CBD5E1" />
+    </linearGradient>
+    <filter id="femaleHumanShadow" x="-15%" y="-10%" width="130%" height="120%">
+      <feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#000000" flood-opacity="0.3" />
+    </filter>
+  </defs>
+
+  <!-- Studio Pedestal Floor Soft Shadow -->
+  <ellipse cx="200" cy="775" rx="100" ry="15" fill="#000000" fill-opacity="0.4" />
+  <ellipse cx="200" cy="775" rx="65" ry="9" fill="#000000" fill-opacity="0.6" />
+
+  <!-- Female Model Group -->
+  <g id="female-human-model" filter="url(#femaleHumanShadow)">
+    <!-- Base Lower Body: High-Waisted Tailored Dark Denim Jeans -->
+    <!-- Left Leg Jean -->
+    <path d="M156 380 L146 515 C142 565 150 635 155 735 L190 735 C192 635 195 565 197 515 L198 420 Z" fill="url(#femaleJeansGrad)" />
+    <!-- Right Leg Jean -->
+    <path d="M202 420 L203 515 C205 565 208 635 210 735 L245 735 C250 635 258 565 254 515 L244 380 Z" fill="url(#femaleJeansGrad)" />
+    <!-- High-Waisted Hips Curve & Crotch -->
+    <path d="M152 380 C175 384 225 384 248 380 L244 425 C228 435 214 445 200 448 C186 445 172 435 156 425 Z" fill="url(#femaleJeansGrad)" />
+    <!-- Waistband Detail -->
+    <path d="M152 380 C175 384 225 384 248 380 L248 392 C225 396 175 396 152 392 Z" fill="#0F172A" stroke="#334155" stroke-width="0.8" />
+    <!-- Fly Stitching -->
+    <path d="M200 393 L200 416 C197 422 192 426 188 427" stroke="#334155" stroke-width="1.2" stroke-linecap="round" fill="none" />
+
+    <!-- Base Feet: Sleek Minimalist Studio Sneakers -->
+    <!-- Left Foot -->
+    <g id="female-left-foot">
+      <path d="M153 735 L149 752 C148 758 151 765 158 767 L192 767 C196 767 197 763 197 758 L194 735 Z" fill="url(#femaleSneakerGrad)" />
+      <path d="M148 762 L148 768 C148 771 152 773 158 773 L194 773 C198 773 199 770 198 766 L197 762 Z" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+    </g>
+    <!-- Right Foot -->
+    <g id="female-right-foot">
+      <path d="M206 735 L203 758 C203 763 204 767 208 767 L242 767 C249 765 252 758 251 752 L247 735 Z" fill="url(#femaleSneakerGrad)" />
+      <path d="M202 762 L203 766 C202 770 204 773 208 773 L244 773 C250 773 253 771 253 768 L253 762 Z" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+    </g>
+
+    <!-- Arms & Hands -->
+    <!-- Left Arm -->
+    <path d="M116 205 L106 310 C102 345 106 385 110 425 C112 432 116 436 122 436 C128 436 130 430 129 423 L125 360 L132 220 Z" fill="url(#femaleSkinGrad)" />
+    <!-- Right Arm -->
+    <path d="M284 205 L294 310 C298 345 294 385 290 425 C288 432 284 436 278 436 C272 436 270 430 271 423 L275 360 L268 220 Z" fill="url(#femaleSkinGrad)" />
+
+    <!-- Base Fitted Top (Neutral Chic Studio Underlayer) -->
+    <g id="female-base-top">
+      <path d="M178 180 L122 200 C118 202 116 208 118 218 L130 275 C132 280 138 282 142 278 L150 248 L152 380 C152 382 154 383 156 383 L244 383 C246 383 248 382 248 380 L250 248 L258 278 C262 282 268 280 270 275 L282 218 C284 208 282 202 278 200 L222 180 Z" fill="url(#femaleBaseTop)" />
+      <!-- Scoop Neck Detail -->
+      <path d="M178 180 C186 195 214 195 222 180 Z" fill="url(#femaleSkinGrad)" />
+    </g>
+
+    <!-- Neck & Collarbone -->
+    <path d="M184 135 L184 180 C190 184 210 184 216 180 L216 135 Z" fill="url(#femaleSkinGrad)" />
+    <path d="M176 178 Q200 186 224 178" stroke="#BCAAA0" stroke-width="1.2" stroke-linecap="round" fill="none" opacity="0.6" />
+
+    <!-- Head, Face & Sleek Hair -->
+    <path d="M168 86 C168 50 232 50 232 86 C232 118 220 140 200 140 C180 140 168 118 168 86 Z" fill="url(#femaleSkinGrad)" />
+    <!-- Styled Modern Hair Bob / Bun -->
+    <path d="M167 82 C167 46 233 44 233 82 C231 66 218 52 200 52 C180 52 169 66 167 82 Z" fill="url(#femaleHairGrad)" />
+    <ellipse cx="200" cy="46" rx="18" ry="11" fill="#1A1412" />
+
+    <!-- Facial Features -->
+    <ellipse cx="187" cy="93" rx="4" ry="2" fill="#2E241E" />
+    <ellipse cx="213" cy="93" rx="4" ry="2" fill="#2E241E" />
+    <path d="M182 92 Q187 89 192 92" stroke="#1A1412" stroke-width="1.2" stroke-linecap="round" />
+    <path d="M208 92 Q213 89 218 92" stroke="#1A1412" stroke-width="1.2" stroke-linecap="round" />
+    <path d="M182 88 Q187 86 192 88" stroke="#2D231E" stroke-width="1.2" stroke-linecap="round" />
+    <path d="M208 88 Q213 86 218 88" stroke="#2D231E" stroke-width="1.2" stroke-linecap="round" />
+    <path d="M200 93 L200 105 L203 107" stroke="#BAA59B" stroke-width="1.2" stroke-linecap="round" fill="none" />
+    <path d="M193 118 Q200 121 207 118" stroke="#BE766E" stroke-width="2.2" stroke-linecap="round" />
+    <path d="M167 92 C163 92 162 103 167 105" fill="url(#femaleSkinGrad)" stroke="#BAA59B" stroke-width="1" />
+    <path d="M233 92 C237 92 238 103 233 105" fill="url(#femaleSkinGrad)" stroke="#BAA59B" stroke-width="1" />
+  </g>
+</svg>

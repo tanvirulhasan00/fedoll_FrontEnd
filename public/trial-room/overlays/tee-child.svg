@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="100%" height="100%" fill="none" className="select-none">
+  <defs>
+    <filter id="childTeeShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000000" flood-opacity="0.2" />
+    </filter>
+  </defs>
+
+  <g id="clothing-tee-child" filter="url(#childTeeShadow)">
+    <!-- Crewneck Ribbing -->
+    <path d="M182 224 C186 238 214 238 218 224" stroke="#ea580c" stroke-width="4" stroke-linecap="round" fill="none" />
+
+    <!-- Sleeves -->
+    <path d="M136 240 L115 285 C112 292 116 298 122 298 L138 296 L152 265 Z" fill="#ea580c" stroke="#c2410c" stroke-width="1.5" />
+    <path d="M264 240 L285 285 C288 292 284 298 278 298 L262 296 L248 265 Z" fill="#ea580c" stroke="#c2410c" stroke-width="1.5" />
+
+    <!-- Main Tee Body -->
+    <path d="M144 246 L182 226 L218 226 L256 246 L250 410 C250 415 244 418 238 418 L162 418 C156 418 150 415 150 410 Z" fill="#f97316" stroke="#c2410c" stroke-width="1.5" />
+
+    <!-- Fun Graphic Badge / Mountain Sun motif -->
+    <circle cx="200" cy="310" r="26" fill="#fed7aa" />
+    <path d="M184 322 L196 304 L208 322 Z" fill="#ea580c" />
+    <path d="M202 322 L212 310 L220 322 Z" fill="#c2410c" />
+    <circle cx="216" cy="298" r="4" fill="#fbbf24" />
+    <text x="200" y="352" text-anchor="middle" font-size="9" font-weight="bold" fill="#7c2d12" font-family="sans-serif" letter-spacing="1">LITTLE EXPLORER</text>
+  </g>
+</svg>

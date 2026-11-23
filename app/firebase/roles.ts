@@ -40,10 +40,73 @@ export type AdminTab =
 export const normalizeRole = (role?: string | null): AppRole => {
   if (!role) return "customer";
   const r = role.toLowerCase().trim();
-  if (r === "admin" || r === "administrator" || r === "superadmin") return "admin";
-  if (r === "manager" || r === "operations_manager") return "manager";
+  if (r === "admin" || r === "administrator" || r === "superadmin" || r === "owner") return "admin";
+  if (r === "manager" || r === "operations_manager" || r === "operations" || r === "ops") return "manager";
   if (r === "salesman" || r === "sales_man" || r === "sales" || r === "salesperson") return "salesman";
   return "customer";
+};
+
+/**
+ * Infers an appropriate AppRole based on the user's email address and explicit role.
+ * - If explicitRole is already a recognized staff role (admin, manager, salesman), it is returned.
+ * - If explicitRole is missing or "customer", it checks whether the email is designated for staff:
+ *   - Any email starting with "admin", "superadmin" or matching owner tanvir -> "admin"
+ *   - Any email starting with "manager" or "ops" -> "manager"
+ *   - Any email starting with "sales" or "salesman" -> "salesman"
+ */
+export const inferRoleFromEmail = (
+  email?: string | null,
+  explicitRole?: string | null
+): AppRole => {
+  if (explicitRole) {
+    const norm = normalizeRole(explicitRole);
+    if (norm !== "customer") return norm;
+  }
+
+  if (!email || typeof email !== "string") {
+    return normalizeRole(explicitRole);
+  }
+
+  const lower = email.toLowerCase().trim();
+  const [localPart] = lower.split("@");
+
+  // Admin keywords
+  if (
+    localPart === "admin" ||
+    localPart.startsWith("admin.") ||
+    localPart.startsWith("admin_") ||
+    localPart.startsWith("admin-") ||
+    localPart === "superadmin" ||
+    localPart === "owner" ||
+    lower.includes("tanvirulhasanedesh@gmail.com") ||
+    localPart.includes("tanvir")
+  ) {
+    return "admin";
+  }
+
+  // Manager keywords
+  if (
+    localPart === "manager" ||
+    localPart.startsWith("manager.") ||
+    localPart.startsWith("manager_") ||
+    localPart.startsWith("manager-") ||
+    localPart === "operations" ||
+    localPart === "ops"
+  ) {
+    return "manager";
+  }
+
+  // Salesman keywords
+  if (
+    localPart === "salesman" ||
+    localPart === "sales" ||
+    localPart.startsWith("sales.") ||
+    localPart.startsWith("salesman.")
+  ) {
+    return "salesman";
+  }
+
+  return normalizeRole(explicitRole);
 };
 
 /**

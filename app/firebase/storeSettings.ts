@@ -2,6 +2,7 @@ import {
   doc,
   getDoc,
   setDoc,
+  onSnapshot,
   serverTimestamp,
   type DocumentData,
 } from "firebase/firestore";
@@ -20,6 +21,7 @@ export interface StoreGeneralSettings {
   announcementActive: boolean;
   orderPrefix: string;
   supportHours: string;
+  trialRoomEnabled?: boolean;
   logoLightUrl?: string;
   logoDarkUrl?: string;
   logoUrl?: string;
@@ -39,6 +41,7 @@ export const defaultStoreSettings: StoreGeneralSettings = {
   announcementActive: true,
   orderPrefix: "FED-",
   supportHours: "10:00 AM - 10:00 PM (Sat - Thu)",
+  trialRoomEnabled: true,
   logoLightUrl: "/silken-drift-logo-light.png",
   logoDarkUrl: "/silken-drift-logo-dark.png",
   logoUrl: "/silken-drift-logo.png",
@@ -49,6 +52,8 @@ import { sanitizeForFirestore } from "./firestore";
 
 const LOCAL_STORAGE_STORE_KEY = "fedoll_store_general_settings_v1";
 let memoryCachedSettings: StoreGeneralSettings | null = null;
+let lastFetchTime = 0;
+const CACHE_TTL_MS = 2000; // 2 seconds short cache to prevent stale server state on localhost
 
 function sanitizeBrandAssetUrl(url?: string, defaultPath: string = ""): string {
   if (!url || typeof url !== "string") return defaultPath;
@@ -63,8 +68,11 @@ function sanitizeBrandAssetUrl(url?: string, defaultPath: string = ""): string {
   return trimmed;
 }
 
-export const fetchStoreSettings = async (): Promise<StoreGeneralSettings> => {
-  if (memoryCachedSettings) {
+export const fetchStoreSettings = async (
+  forceFresh = false
+): Promise<StoreGeneralSettings> => {
+  const now = Date.now();
+  if (!forceFresh && memoryCachedSettings && now - lastFetchTime < CACHE_TTL_MS) {
     return memoryCachedSettings;
   }
 
@@ -76,6 +84,7 @@ export const fetchStoreSettings = async (): Promise<StoreGeneralSettings> => {
       const merged: StoreGeneralSettings = {
         ...defaultStoreSettings,
         ...data,
+        trialRoomEnabled: typeof data.trialRoomEnabled === "boolean" ? data.trialRoomEnabled : true,
         logoLightUrl: sanitizeBrandAssetUrl(data.logoLightUrl, "/silken-drift-logo-light.png"),
         logoDarkUrl: sanitizeBrandAssetUrl(data.logoDarkUrl, "/silken-drift-logo-dark.png"),
         logoUrl: sanitizeBrandAssetUrl(data.logoUrl, "/silken-drift-logo.png"),
@@ -102,6 +111,7 @@ export const fetchStoreSettings = async (): Promise<StoreGeneralSettings> => {
       }
 
       memoryCachedSettings = merged;
+      lastFetchTime = Date.now();
       return merged;
     }
 
@@ -112,6 +122,7 @@ export const fetchStoreSettings = async (): Promise<StoreGeneralSettings> => {
       { merge: true }
     );
     memoryCachedSettings = defaultStoreSettings;
+    lastFetchTime = Date.now();
     return defaultStoreSettings;
   } catch (err) {
     console.warn("Could not fetch store settings from Firestore:", err);
@@ -125,18 +136,21 @@ export const fetchStoreSettings = async (): Promise<StoreGeneralSettings> => {
         const merged: StoreGeneralSettings = {
           ...defaultStoreSettings,
           ...parsed,
+          trialRoomEnabled: typeof parsed.trialRoomEnabled === "boolean" ? parsed.trialRoomEnabled : true,
           logoLightUrl: sanitizeBrandAssetUrl(parsed.logoLightUrl, "/silken-drift-logo-light.png"),
           logoDarkUrl: sanitizeBrandAssetUrl(parsed.logoDarkUrl, "/silken-drift-logo-dark.png"),
           logoUrl: sanitizeBrandAssetUrl(parsed.logoUrl, "/silken-drift-logo.png"),
           faviconUrl: sanitizeBrandAssetUrl(parsed.faviconUrl, "/favicon.ico"),
         };
         memoryCachedSettings = merged;
+        lastFetchTime = Date.now();
         return merged;
       }
     } catch {}
   }
 
   memoryCachedSettings = defaultStoreSettings;
+  lastFetchTime = Date.now();
   return defaultStoreSettings;
 };
 
@@ -144,6 +158,8 @@ export const saveStoreSettings = async (
   settings: StoreGeneralSettings
 ): Promise<StoreGeneralSettings> => {
   memoryCachedSettings = settings;
+  lastFetchTime = Date.now();
+
   try {
     const docRef = doc(db, "store_settings", "general");
     await setDoc(
@@ -165,5 +181,51 @@ export const saveStoreSettings = async (
   }
 
   return settings;
+};
+
+/**
+ * Real-time listener for store settings across all open client tabs.
+ * Fires instantly whenever any setting (such as trialRoomEnabled) changes in Firestore.
+ */
+export const subscribeToStoreSettings = (
+  callback: (settings: StoreGeneralSettings) => void
+): (() => void) => {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+
+  const docRef = doc(db, "store_settings", "general");
+  const unsubscribe = onSnapshot(
+    docRef,
+    (snap) => {
+      if (snap.exists()) {
+        const data = snap.data() as Partial<StoreGeneralSettings>;
+        const merged: StoreGeneralSettings = {
+          ...defaultStoreSettings,
+          ...data,
+          trialRoomEnabled:
+            typeof data.trialRoomEnabled === "boolean" ? data.trialRoomEnabled : true,
+          logoLightUrl: sanitizeBrandAssetUrl(data.logoLightUrl, "/silken-drift-logo-light.png"),
+          logoDarkUrl: sanitizeBrandAssetUrl(data.logoDarkUrl, "/silken-drift-logo-dark.png"),
+          logoUrl: sanitizeBrandAssetUrl(data.logoUrl, "/silken-drift-logo.png"),
+          faviconUrl: sanitizeBrandAssetUrl(data.faviconUrl, "/favicon.ico"),
+        };
+
+        memoryCachedSettings = merged;
+        lastFetchTime = Date.now();
+
+        try {
+          localStorage.setItem(LOCAL_STORAGE_STORE_KEY, JSON.stringify(merged));
+        } catch {}
+
+        callback(merged);
+      }
+    },
+    (err) => {
+      console.warn("Real-time store settings subscription warning:", err);
+    }
+  );
+
+  return unsubscribe;
 };
 

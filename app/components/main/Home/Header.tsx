@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { Dialog, DialogPanel } from "@headlessui/react";
 import {
   Bars3Icon,
@@ -24,9 +24,15 @@ import CartDrawer from "../Cart/CartDrawer";
 import ThemeToggle from "../Utilities/ThemeToggle";
 import BrandLogo, { NavbarLogoSkeleton } from "~/components/ui/BrandLogo";
 
-const NAV_ITEMS = [
+interface NavItem {
+  name: string;
+  href: string;
+}
+
+const NAV_ITEMS: NavItem[] = [
   { name: "Home", href: "/" },
   { name: "Products", href: "/products" },
+  { name: "Trial Room", href: "/trial-room" },
   { name: "Blogs", href: "/blogs" },
   { name: "About Us", href: "/about-us" },
   { name: "Contact Us", href: "/contact-us" },
@@ -53,6 +59,13 @@ export default function Header() {
 
   const isLogoLoading = !isMounted || settingsLoading || !settingsInitialized;
 
+  const trialRoomActive = settings?.trialRoomEnabled !== false;
+
+  const effectiveNavItems = useMemo<NavItem[]>(() => {
+    if (trialRoomActive) return NAV_ITEMS;
+    return NAV_ITEMS.filter((item) => item.href !== "/trial-room");
+  }, [trialRoomActive]);
+
   useEffect(() => {
     setIsMounted(true);
   }, []);
@@ -63,6 +76,9 @@ export default function Header() {
     }
     if (href === "/products") {
       return location.pathname.startsWith("/product");
+    }
+    if (href === "/trial-room") {
+      return location.pathname.startsWith("/trial-room");
     }
     if (href === "/blogs") {
       return location.pathname.startsWith("/blog");
@@ -149,7 +165,7 @@ export default function Header() {
           </button>
         </div>
         <div className="hidden lg:flex lg:gap-x-12">
-          {NAV_ITEMS.map((item) => {
+          {effectiveNavItems.map((item) => {
             const active = isNavActive(item.href);
             return (
               <Link
@@ -267,7 +283,7 @@ export default function Header() {
           <div className="mt-6 flow-root">
             <div className="-my-6 divide-y divide-gray-100 dark:divide-neutral-800">
               <div className="space-y-2 py-6">
-                {NAV_ITEMS.map((item) => {
+                {effectiveNavItems.map((item) => {
                   const active = isNavActive(item.href);
                   return (
                     <Link

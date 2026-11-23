@@ -24,6 +24,8 @@ import {
   collection,
   deleteDoc,
   updateDoc,
+  query,
+  where,
   serverTimestamp,
   type DocumentData,
 } from "firebase/firestore";
@@ -34,7 +36,12 @@ googleProvider.setCustomParameters({
   prompt: "select_account",
 });
 
-import { type AppRole } from "./roles";
+import {
+  type AppRole,
+  normalizeRole,
+  isStaffRole,
+  inferRoleFromEmail,
+} from "./roles";
 
 export interface FirestoreUserProfile {
   uid: string;
@@ -57,18 +64,24 @@ export interface FirestoreUserProfile {
 }
 
 /**
- * Sync user profile to Cloud Firestore 'users' collection with role 'customer'
+ * Sync user profile to Cloud Firestore 'users' collection with role preservation & email-based role inference
  */
 export const syncUserToFirestore = async (
   user: User,
   additionalData?: Partial<FirestoreUserProfile>
 ): Promise<FirestoreUserProfile> => {
+  const targetEmail = user.email || additionalData?.email || "";
+  const inferredRole = inferRoleFromEmail(
+    targetEmail,
+    additionalData?.role || undefined
+  );
+
   const defaultProfile: FirestoreUserProfile = {
     uid: user.uid,
-    email: user.email || "",
-    displayName: user.displayName || user.email?.split("@")[0] || "Customer",
+    email: targetEmail,
+    displayName: user.displayName || targetEmail.split("@")[0] || "User",
     photoURL: user.photoURL || "",
-    role: additionalData?.role || "customer",
+    role: inferredRole,
     phoneNumber: additionalData?.phoneNumber || "",
     deliveryAddress: additionalData?.deliveryAddress || {},
   };
@@ -79,13 +92,21 @@ export const syncUserToFirestore = async (
 
     if (snap.exists()) {
       const existing = snap.data() as DocumentData;
+      const existingRawRole =
+        existing.role || existing.Role || existing.userRole || existing.appRole;
+
+      // Preserve existing staff role if present; otherwise infer from email
+      const verifiedRole = isStaffRole(existingRawRole)
+        ? normalizeRole(existingRawRole)
+        : inferRoleFromEmail(targetEmail, existingRawRole || additionalData?.role);
+
       const updatedProfile: FirestoreUserProfile = {
         uid: user.uid,
-        email: user.email || existing.email || "",
+        email: targetEmail || existing.email || "",
         displayName:
           user.displayName || existing.displayName || defaultProfile.displayName,
         photoURL: user.photoURL || existing.photoURL || "",
-        role: existing.role || additionalData?.role || "customer",
+        role: verifiedRole,
         phoneNumber: existing.phoneNumber || additionalData?.phoneNumber || "",
         deliveryAddress:
           existing.deliveryAddress || additionalData?.deliveryAddress || {},
@@ -102,6 +123,50 @@ export const syncUserToFirestore = async (
 
       return updatedProfile;
     } else {
+      // Check if user was pre-created in Firestore under custom ID or by email
+      if (targetEmail) {
+        try {
+          const q = query(
+            collection(db, "users"),
+            where("email", "==", targetEmail.toLowerCase().trim())
+          );
+          const emailSnap = await getDocs(q);
+          if (!emailSnap.empty) {
+            const preDoc = emailSnap.docs[0].data();
+            const preRole =
+              preDoc.role || preDoc.Role || preDoc.userRole || preDoc.appRole;
+            const verifiedRole = isStaffRole(preRole)
+              ? normalizeRole(preRole)
+              : inferRoleFromEmail(targetEmail, preRole);
+
+            const linkedProfile: FirestoreUserProfile = {
+              uid: user.uid,
+              email: targetEmail,
+              displayName:
+                user.displayName || preDoc.displayName || defaultProfile.displayName,
+              photoURL: user.photoURL || preDoc.photoURL || "",
+              role: verifiedRole,
+              phoneNumber: preDoc.phoneNumber || "",
+              deliveryAddress: preDoc.deliveryAddress || {},
+            };
+
+            await setDoc(
+              userRef,
+              {
+                ...linkedProfile,
+                lastLoginAt: serverTimestamp(),
+                createdAt: preDoc.createdAt || serverTimestamp(),
+              },
+              { merge: true }
+            );
+
+            return linkedProfile;
+          }
+        } catch (emailQueryErr) {
+          console.warn("Could not query users by email in syncUser:", emailQueryErr);
+        }
+      }
+
       await setDoc(
         userRef,
         {
@@ -121,29 +186,124 @@ export const syncUserToFirestore = async (
 };
 
 /**
- * Fetch a customer user profile from Firestore by UID
+ * Fetch a customer user profile from Firestore by UID with email fallback & role self-healing
  */
 export const getUserProfileFromFirestore = async (
-  uid: string
+  uid: string,
+  fallbackEmail?: string | null
 ): Promise<FirestoreUserProfile | null> => {
   try {
     const userRef = doc(db, "users", uid);
     const snap = await getDoc(userRef);
     if (snap.exists()) {
       const data = snap.data();
+      const rawRole =
+        data.role || data.Role || data.userRole || data.appRole || data.type;
+      const email = data.email || fallbackEmail || "";
+      const verifiedRole = isStaffRole(rawRole)
+        ? normalizeRole(rawRole)
+        : inferRoleFromEmail(email, rawRole);
+
+      // Self-heal: If user has a staff email but was stored as customer or missing, heal in Firestore
+      if (rawRole !== verifiedRole && isStaffRole(verifiedRole)) {
+        setDoc(
+          userRef,
+          { role: verifiedRole, updatedAt: serverTimestamp() },
+          { merge: true }
+        ).catch(() => {});
+      }
+
       return {
         uid,
-        email: data.email || "",
+        email,
         displayName: data.displayName || "",
         photoURL: data.photoURL || "",
-        role: data.role || "customer",
+        role: verifiedRole,
         phoneNumber: data.phoneNumber || "",
         deliveryAddress: data.deliveryAddress || {},
       };
     }
+
+    // Fallback: If not found by UID, search by email in case document was created with custom id
+    if (fallbackEmail) {
+      try {
+        const q = query(
+          collection(db, "users"),
+          where("email", "==", fallbackEmail.toLowerCase().trim())
+        );
+        const querySnap = await getDocs(q);
+        if (!querySnap.empty) {
+          const matchDoc = querySnap.docs[0];
+          const data = matchDoc.data();
+          const rawRole =
+            data.role || data.Role || data.userRole || data.appRole;
+          const verifiedRole = isStaffRole(rawRole)
+            ? normalizeRole(rawRole)
+            : inferRoleFromEmail(fallbackEmail, rawRole);
+
+          const profile: FirestoreUserProfile = {
+            uid,
+            email: fallbackEmail,
+            displayName: data.displayName || "",
+            photoURL: data.photoURL || "",
+            role: verifiedRole,
+            phoneNumber: data.phoneNumber || "",
+            deliveryAddress: data.deliveryAddress || {},
+          };
+
+          // Link/save to users/{uid} for immediate subsequent lookups
+          setDoc(
+            userRef,
+            { ...profile, updatedAt: serverTimestamp() },
+            { merge: true }
+          ).catch(() => {});
+
+          return profile;
+        }
+      } catch (qErr) {
+        console.warn("Could not query users by email fallback:", qErr);
+      }
+
+      // If document doesn't exist anywhere in Firestore yet, infer role from email
+      const inferredRole = inferRoleFromEmail(fallbackEmail, null);
+      if (isStaffRole(inferredRole)) {
+        const autoProfile: FirestoreUserProfile = {
+          uid,
+          email: fallbackEmail,
+          displayName: fallbackEmail.split("@")[0] || "Staff Member",
+          photoURL: "",
+          role: inferredRole,
+          phoneNumber: "",
+          deliveryAddress: {},
+        };
+        setDoc(
+          userRef,
+          {
+            ...autoProfile,
+            createdAt: serverTimestamp(),
+            lastLoginAt: serverTimestamp(),
+          },
+          { merge: true }
+        ).catch(() => {});
+        return autoProfile;
+      }
+    }
+
     return null;
   } catch (error) {
     console.warn("Failed to fetch user profile from Firestore:", error);
+    if (fallbackEmail) {
+      const inferredRole = inferRoleFromEmail(fallbackEmail, null);
+      return {
+        uid,
+        email: fallbackEmail,
+        displayName: fallbackEmail.split("@")[0] || "User",
+        photoURL: "",
+        role: inferredRole,
+        phoneNumber: "",
+        deliveryAddress: {},
+      };
+    }
     return null;
   }
 };
@@ -187,10 +347,11 @@ export const signInWithGoogle = async (rememberMe: boolean = true) => {
     }
   }
   const result = await signInWithPopup(auth, googleProvider);
+  let profile: FirestoreUserProfile | null = null;
   if (result.user) {
-    await syncUserToFirestore(result.user);
+    profile = await syncUserToFirestore(result.user);
   }
-  return result;
+  return { ...result, profile };
 };
 
 /**
@@ -205,10 +366,11 @@ export const registerWithEmail = async (
   if (displayName && result.user) {
     await updateProfile(result.user, { displayName });
   }
+  let profile: FirestoreUserProfile | null = null;
   if (result.user) {
-    await syncUserToFirestore(result.user);
+    profile = await syncUserToFirestore(result.user);
   }
-  return result;
+  return { ...result, profile };
 };
 
 /**
@@ -230,10 +392,11 @@ export const loginWithEmail = async (
     }
   }
   const result = await signInWithEmailAndPassword(auth, email, password);
+  let profile: FirestoreUserProfile | null = null;
   if (result.user) {
-    await syncUserToFirestore(result.user);
+    profile = await syncUserToFirestore(result.user);
   }
-  return result;
+  return { ...result, profile };
 };
 
 /**

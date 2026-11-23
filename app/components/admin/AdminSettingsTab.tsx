@@ -14,6 +14,7 @@ import {
   UserGroupIcon,
   ArrowTopRightOnSquareIcon,
   CreditCardIcon,
+  SparklesIcon,
 } from "@heroicons/react/24/outline";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -37,10 +38,46 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
   const dispatch = useAppDispatch();
   const [form, setForm] = useState<StoreGeneralSettings>(initialSettings);
   const [isSaving, setIsSaving] = useState(false);
+  const [isTogglingTrialRoom, setIsTogglingTrialRoom] = useState(false);
 
   useEffect(() => {
     setForm(initialSettings);
   }, [initialSettings]);
+
+  // Instant toggle for 2D Virtual Trial Room
+  const handleToggleTrialRoom = async () => {
+    const nextVal = form.trialRoomEnabled === false;
+    setIsTogglingTrialRoom(true);
+
+    const updated: StoreGeneralSettings = {
+      ...form,
+      trialRoomEnabled: nextVal,
+      logoLightUrl: "/silken-drift-logo-light.png",
+      logoDarkUrl: "/silken-drift-logo-dark.png",
+      logoUrl: "/silken-drift-logo.png",
+      faviconUrl: "/favicon.ico",
+    };
+
+    setForm(updated);
+
+    try {
+      await saveStoreSettings(updated);
+      dispatch(setStoreSettings(updated));
+      if (nextVal) {
+        toast.success("✨ 2D Virtual Trial Room is now ON (Visible on client UI)");
+      } else {
+        toast.info("🚫 2D Virtual Trial Room is now OFF (Removed from client UI)");
+      }
+      onRefresh();
+    } catch (err: unknown) {
+      const error = err as Error;
+      toast.error(error.message || "Could not update Trial Room status.");
+      // Rollback on error
+      setForm((prev) => ({ ...prev, trialRoomEnabled: !nextVal }));
+    } finally {
+      setIsTogglingTrialRoom(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -309,6 +346,69 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                 onChange={(e) => setForm({ ...form, orderPrefix: e.target.value })}
                 className="w-full px-3 py-2.5 bg-stone-50 dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700 rounded-xl focus:outline-none font-mono"
               />
+            </div>
+          </div>
+        </div>
+
+        {/* ==================================================================== */}
+        {/* Store Modules: 2D Virtual Trial Room Switch */}
+        {/* ==================================================================== */}
+        <div className="space-y-4 pt-4 border-t border-gray-100 dark:border-neutral-800">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-stone-50 dark:bg-neutral-800/60 border border-stone-200/80 dark:border-neutral-700/60">
+            <div className="flex items-start gap-3.5">
+              <div className="size-11 rounded-2xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center shrink-0 border border-orange-200 dark:border-orange-900/40">
+                <SparklesIcon className="size-6" />
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <h3 className="font-bold text-sm text-gray-900 dark:text-white">
+                    2D Virtual Trial Room
+                  </h3>
+                  <span
+                    className={`text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full ${
+                      form.trialRoomEnabled !== false
+                        ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800"
+                        : "bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800"
+                    }`}
+                  >
+                    {form.trialRoomEnabled !== false ? "Active for Customers" : "Disabled for Customers"}
+                  </span>
+                </div>
+                <p className="text-xs text-gray-500 dark:text-neutral-400 max-w-xl leading-relaxed">
+                  Toggle whether the 2D Virtual Trial Room is accessible to customers in the main navigation menu, mobile navigation, and product detail pages. When switched off, staff members can still preview and test the room.
+                </p>
+              </div>
+            </div>
+
+            {/* Toggle Switch Button (Instant Save) */}
+            <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+              <span className="text-xs font-bold text-gray-700 dark:text-neutral-200">
+                {form.trialRoomEnabled !== false ? "ON" : "OFF"}
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={form.trialRoomEnabled !== false}
+                disabled={isTogglingTrialRoom}
+                onClick={handleToggleTrialRoom}
+                title={
+                  form.trialRoomEnabled !== false
+                    ? "Click to switch OFF 2D Trial Room for customers"
+                    : "Click to switch ON 2D Trial Room for customers"
+                }
+                className={`relative inline-flex h-7 w-13 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2 ${
+                  form.trialRoomEnabled !== false
+                    ? "bg-orange-600"
+                    : "bg-gray-300 dark:bg-neutral-700"
+                } ${isTogglingTrialRoom ? "opacity-60 cursor-wait" : ""}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none inline-block size-6 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                    form.trialRoomEnabled !== false ? "translate-x-6" : "translate-x-0"
+                  }`}
+                />
+              </button>
             </div>
           </div>
         </div>

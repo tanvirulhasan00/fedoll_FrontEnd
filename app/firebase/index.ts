@@ -18,3 +18,4 @@ export * from "./roles";
 export * from "./reviews";
 export * from "./paymentSettings";
 export * from "./payments";
+export * from "./trialRoom";

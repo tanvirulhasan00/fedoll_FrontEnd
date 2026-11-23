@@ -48,11 +48,11 @@ const TRUST_PILLARS = [
 
 const SHOP_LINKS = [
   { name: "All Products", href: "/products" },
+  { name: "2D Virtual Trial Room", href: "/trial-room" },
   { name: "Heavyweight Outerwear", href: "/products?category=Outerwear" },
   { name: "Classic Workwear", href: "/products?category=Workwear" },
   { name: "Signature Denim", href: "/products?category=Denim" },
   { name: "Premium T-Shirts", href: "/products?category=T-Shirt" },
-  { name: "Winter 2026 Drops", href: "/products" },
 ];
 
 const COMPANY_LINKS = [
@@ -127,7 +127,11 @@ const Footer = () => {
   };
 
   const dynamicShopLinks = useMemo(() => {
+    const trialRoomActive = settings?.trialRoomEnabled !== false;
     const links = [{ name: "All Products", href: "/products" }];
+    if (trialRoomActive) {
+      links.push({ name: "2D Virtual Trial Room", href: "/trial-room" });
+    }
     if (categories && categories.length > 0) {
       const valid = categories.filter(
         (c) => c.name.trim().toLowerCase() !== "uncategorized"
@@ -139,10 +143,13 @@ const Footer = () => {
         });
       });
     } else {
-      links.push(...SHOP_LINKS.slice(1));
+      const fallbackLinks = trialRoomActive
+        ? SHOP_LINKS.slice(1)
+        : SHOP_LINKS.slice(1).filter((l) => l.href !== "/trial-room");
+      links.push(...fallbackLinks);
     }
     return links;
-  }, [categories]);
+  }, [categories, settings?.trialRoomEnabled]);
 
   return (
     <footer className="relative bg-stone-100/70 dark:bg-[#0c0e12] text-gray-600 dark:text-neutral-300 border-t border-stone-200/80 dark:border-neutral-800/80 overflow-hidden transition-colors duration-200">

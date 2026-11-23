@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="100%" height="100%" fill="none" className="select-none">
+  <defs>
+    <filter id="shoeShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000000" flood-opacity="0.25" />
+    </filter>
+  </defs>
+
+  <g id="shoes-sneakers-white" filter="url(#shoeShadow)">
+    <!-- Left Sneaker -->
+    <path d="M162 730 L154 756 C152 765 158 772 168 772 L196 772 C200 772 201 766 199 760 L196 730 Z" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <!-- White Sole -->
+    <path d="M152 764 L152 774 C152 777 156 778 164 778 L198 778 C202 778 204 775 202 772 L200 764 Z" fill="#E2E8F0" stroke="#94A3B8" stroke-width="1" />
+    <!-- Laces / Tongue -->
+    <path d="M168 732 L188 732 L186 756 L166 756 Z" fill="#FFFFFF" />
+    <line x1="170" y1="738" x2="184" y2="738" stroke="#94A3B8" stroke-width="1.5" />
+    <line x1="168" y1="744" x2="186" y2="744" stroke="#94A3B8" stroke-width="1.5" />
+    <line x1="166" y1="750" x2="188" y2="750" stroke="#94A3B8" stroke-width="1.5" />
+    <!-- Heel Tab / Orange accent -->
+    <rect x="156" y="742" width="6" height="4" rx="1" fill="#EA580C" />
+
+    <!-- Right Sneaker -->
+    <path d="M204 730 L201 760 C199 766 200 772 204 772 L232 772 C242 772 248 765 246 756 L238 730 Z" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+    <!-- White Sole -->
+    <path d="M198 764 L196 772 C194 775 196 778 200 778 L234 778 C242 778 246 777 246 774 L246 764 Z" fill="#E2E8F0" stroke="#94A3B8" stroke-width="1" />
+    <!-- Laces / Tongue -->
+    <path d="M214 732 L234 732 L236 756 L216 756 Z" fill="#FFFFFF" />
+    <line x1="216" y1="738" x2="230" y2="738" stroke="#94A3B8" stroke-width="1.5" />
+    <line x1="214" y1="744" x2="232" y2="744" stroke="#94A3B8" stroke-width="1.5" />
+    <line x1="212" y1="750" x2="234" y2="750" stroke="#94A3B8" stroke-width="1.5" />
+    <!-- Heel Tab / Orange accent -->
+    <rect x="238" y="742" width="6" height="4" rx="1" fill="#EA580C" />
+  </g>
+</svg>
