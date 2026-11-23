@@ -15,8 +15,10 @@ import {
   XCircleIcon,
   ClockIcon,
 } from "@heroicons/react/24/outline";
+import { LockClosedIcon, LockOpenIcon } from "@heroicons/react/24/solid";
 import { Dialog, DialogPanel, DialogTitle, Transition, TransitionChild } from "@headlessui/react";
 import { toast } from "sonner";
+import { useAppSelector } from "~/redux/hooks/hook";
 import type { Order, OrderStatus, StoreGeneralSettings, ShippingProvider } from "~/firebase";
 import {
   updateOrderStatusInFirestore,
@@ -26,6 +28,8 @@ import {
   updatePaymentRecordStatus,
   recordCodPaymentInitiated,
   formatPaymentTimestamp,
+  isOrderBkashPaid,
+  inferRoleFromEmail,
 } from "~/firebase";
 import { Spinner } from "~/components/ui/spinner";
 import OrderPackagingStickerModal from "./OrderPackagingStickerModal";
@@ -43,11 +47,18 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
   onRefresh,
   storeSettings,
 }) => {
+  const currentUser = useAppSelector((state) => state.auth.user);
+  const currentRole = inferRoleFromEmail(currentUser?.email, currentUser?.role);
+  const isAdmin = currentRole === "admin";
+
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatus, setSelectedStatus] = useState<"all" | OrderStatus | "cancel_requests">("all");
 
   // Detail Modal State
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const isSelectedOrderBkashPaid = isOrderBkashPaid(selectedOrder);
+  const isBkashLocked = isSelectedOrderBkashPaid && !isAdmin;
+
   const [isUpdating, setIsUpdating] = useState(false);
   const [statusDraft, setStatusDraft] = useState<OrderStatus>("placed");
   const [paymentDraft, setPaymentDraft] = useState<"pending" | "paid">("pending");
@@ -147,32 +158,41 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
     e.preventDefault();
     if (!selectedOrder) return;
 
+    if (isBkashLocked && paymentDraft !== selectedOrder.paymentStatus) {
+      toast.error("Permission Denied: Only an Administrator can change the payment status of a verified bKash order.");
+      setPaymentDraft(selectedOrder.paymentStatus);
+      return;
+    }
+
     setIsUpdating(true);
     try {
       const updated = await updateOrderStatusInFirestore(selectedOrder.id, statusDraft, {
-        paymentStatus: paymentDraft,
+        paymentStatus: isBkashLocked ? selectedOrder.paymentStatus : paymentDraft,
         courierName: courierDraft.trim(),
         trackingNumber: trackingDraft.trim(),
         note: statusNoteDraft.trim() || undefined,
+        actorRole: currentRole,
       });
 
-      // Synchronize status with payments collection
-      try {
-        const existingPay = await findPaymentByOrderId(selectedOrder.id);
-        if (existingPay) {
-          await updatePaymentRecordStatus(
-            existingPay.id,
-            paymentDraft === "paid" ? "COMPLETED" : "PENDING"
-          );
-        } else if (paymentDraft === "paid") {
-          const newPay = await recordCodPaymentInitiated({
-            ...selectedOrder,
-            paymentStatus: "paid",
-          });
-          await updatePaymentRecordStatus(newPay.id, "COMPLETED");
+      // Synchronize status with payments collection only if not locked
+      if (!isBkashLocked) {
+        try {
+          const existingPay = await findPaymentByOrderId(selectedOrder.id);
+          if (existingPay) {
+            await updatePaymentRecordStatus(
+              existingPay.id,
+              paymentDraft === "paid" ? "COMPLETED" : "PENDING"
+            );
+          } else if (paymentDraft === "paid") {
+            const newPay = await recordCodPaymentInitiated({
+              ...selectedOrder,
+              paymentStatus: "paid",
+            });
+            await updatePaymentRecordStatus(newPay.id, "COMPLETED");
+          }
+        } catch (paySyncErr) {
+          console.warn("Could not sync payment status update:", paySyncErr);
         }
-      } catch (paySyncErr) {
-        console.warn("Could not sync payment status update:", paySyncErr);
       }
 
       toast.success(`Order #${selectedOrder.orderNumber} updated to "${statusDraft.toUpperCase()}"!`);
@@ -432,9 +452,28 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
                     </td>
 
                     <td className="py-3.5 px-4">
-                      <span className="uppercase font-semibold block text-[11px]">
-                        {o.paymentMethod}
-                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="uppercase font-semibold block text-[11px]">
+                          {o.paymentMethod}
+                        </span>
+                        {isOrderBkashPaid(o) && (
+                          <span
+                            className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                              isAdmin
+                                ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                                : "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
+                            }`}
+                            title={
+                              isAdmin
+                                ? "Verified bKash Payment — Admin override available"
+                                : "Verified bKash Payment — Locked (Only Admin can modify payment status)"
+                            }
+                          >
+                            <LockClosedIcon className="size-2.5 shrink-0" />
+                            <span>{isAdmin ? "bKash Paid" : "Locked"}</span>
+                          </span>
+                        )}
+                      </div>
                       <span
                         className={`text-[10px] font-bold capitalize ${
                           o.paymentStatus === "paid"
@@ -870,15 +909,29 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
                                 <span className="size-2 rounded-full bg-[#E2136E]" />
                                 <span>bKash Tokenized Payment Verified</span>
                               </span>
-                              <span
-                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                  selectedOrder.paymentDetails.isSandbox
-                                    ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
-                                    : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                                }`}
-                              >
-                                {selectedOrder.paymentDetails.isSandbox ? "Sandbox Simulator" : "Live Merchant"}
-                              </span>
+                              <div className="flex items-center gap-1.5">
+                                {isSelectedOrderBkashPaid && (
+                                  <span
+                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
+                                      isBkashLocked
+                                        ? "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
+                                        : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                                    }`}
+                                  >
+                                    <LockClosedIcon className="size-3" />
+                                    <span>{isBkashLocked ? "Protected (Admin Only)" : "Admin Unlocked"}</span>
+                                  </span>
+                                )}
+                                <span
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                    selectedOrder.paymentDetails.isSandbox
+                                      ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                                      : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                  }`}
+                                >
+                                  {selectedOrder.paymentDetails.isSandbox ? "Sandbox Simulator" : "Live Merchant"}
+                                </span>
+                              </div>
                             </div>
 
                             <div className="grid grid-cols-2 gap-2 text-[11px] pt-1 border-t border-pink-100 dark:border-pink-900/30">
@@ -951,17 +1004,50 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
                           </div>
 
                           <div>
-                            <label className="block font-semibold mb-1">
-                              Payment Status:
-                            </label>
+                            <div className="flex items-center justify-between mb-1">
+                              <label className="block font-semibold">
+                                Payment Status:
+                              </label>
+                              {isSelectedOrderBkashPaid && (
+                                <span
+                                  className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                    isBkashLocked
+                                      ? "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
+                                      : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                                  }`}
+                                >
+                                  <LockClosedIcon className="size-3 shrink-0" />
+                                  <span>{isBkashLocked ? "Locked (Admin Only)" : "Admin Unlocked"}</span>
+                                </span>
+                              )}
+                            </div>
                             <select
                               value={paymentDraft}
                               onChange={(e) => setPaymentDraft(e.target.value as any)}
-                              className="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-orange-300 dark:border-neutral-700 rounded-xl font-bold focus:outline-none cursor-pointer"
+                              disabled={isBkashLocked}
+                              className={`w-full px-3 py-2 bg-white dark:bg-neutral-800 border rounded-xl font-bold focus:outline-none transition ${
+                                isBkashLocked
+                                  ? "opacity-75 cursor-not-allowed bg-stone-100 dark:bg-neutral-900 border-rose-200 dark:border-rose-900/60 text-stone-600 dark:text-stone-400 select-none"
+                                  : "border-orange-300 dark:border-neutral-700 cursor-pointer"
+                              }`}
                             >
                               <option value="pending">Pending (COD on arrival)</option>
                               <option value="paid">Paid (bKash / Card Verified)</option>
                             </select>
+                            {isBkashLocked && (
+                              <p className="mt-1.5 text-[11px] text-rose-600 dark:text-rose-400 flex items-start gap-1 leading-snug">
+                                <LockClosedIcon className="size-3.5 inline-block shrink-0 mt-0.5" />
+                                <span>
+                                  <strong>Verified bKash Payment:</strong> This order has a confirmed bKash transaction. Only an <strong>Administrator</strong> can modify or revert this payment status.
+                                </span>
+                              </p>
+                            )}
+                            {isSelectedOrderBkashPaid && isAdmin && (
+                              <p className="mt-1 text-[10px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium">
+                                <LockOpenIcon className="size-3 inline-block shrink-0" />
+                                <span>Administrator privilege: you may modify or revert this bKash payment if required.</span>
+                              </p>
+                            )}
                           </div>
                         </div>
 

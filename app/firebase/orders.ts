@@ -17,6 +17,7 @@ import { db } from "./firebase.config";
 import { sanitizeForFirestore } from "./firestore";
 import type { CartItem } from "~/redux/features/cart/cartSlice";
 import { deductStockForOrder, restoreStockForOrder } from "./stock";
+import { normalizeRole } from "./roles";
 
 export type OrderStatus =
   | "placed"
@@ -784,6 +785,27 @@ export const fetchAllOrdersForAdmin = async (): Promise<Order[]> => {
 };
 
 /**
+ * Checks whether an order is a verified successful bKash payment.
+ * When true, payment status in the order table cannot be changed by anyone except an Administrator.
+ */
+export const isOrderBkashPaid = (order?: Order | null): boolean => {
+  if (!order) return false;
+
+  const isBkashMethod =
+    order.paymentMethod?.toLowerCase() === "bkash" ||
+    order.paymentDetails?.gateway?.toLowerCase() === "bkash" ||
+    Boolean(order.bkashPaymentId) ||
+    Boolean(order.paymentDetails?.trxID);
+
+  const isSuccessful =
+    order.paymentStatus === "paid" ||
+    order.paymentDetails?.transactionStatus?.toLowerCase() === "completed" ||
+    Boolean(order.paymentDetails?.trxID);
+
+  return Boolean(isBkashMethod && isSuccessful);
+};
+
+/**
  * Admin: Update order status, payment status, courier, or milestone
  */
 export const updateOrderStatusInFirestore = async (
@@ -794,10 +816,24 @@ export const updateOrderStatusInFirestore = async (
     courierName?: string;
     trackingNumber?: string;
     note?: string;
+    actorRole?: string;
   }
 ): Promise<Order | null> => {
   const existingOrder = await getOrderById(orderId);
   if (!existingOrder) return null;
+
+  // Security Check: If order is a verified successful bKash payment,
+  // paymentStatus cannot be changed by anyone except an Administrator.
+  if (options?.paymentStatus && options.paymentStatus !== existingOrder.paymentStatus) {
+    if (isOrderBkashPaid(existingOrder)) {
+      const actorRole = normalizeRole(options?.actorRole);
+      if (actorRole !== "admin") {
+        throw new Error(
+          "Permission Denied: This order was verified and paid via bKash. Only an Administrator can modify its payment status."
+        );
+      }
+    }
+  }
 
   const now = new Date();
   const timestampStr = now.toLocaleString("en-US", {
