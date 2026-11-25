@@ -9,10 +9,11 @@ import {
   serverTimestamp,
   type DocumentData,
 } from "firebase/firestore";
-import { db } from "./firebase.config";
+import { db, sanitizeForFirestore } from "./firestore";
 import { normalizeGoogleDriveImageUrl } from "./products";
 
 export interface AboutStat {
+  id?: string;
   label: string;
   value: string;
   description: string;
@@ -25,6 +26,12 @@ export interface AboutValue {
   icon: string;
 }
 
+export interface MissionHighlight {
+  id: string;
+  value: string;
+  label: string;
+}
+
 export interface TeamMember {
   id: string;
   name: string;
@@ -34,71 +41,144 @@ export interface TeamMember {
 }
 
 export interface Milestone {
+  id?: string;
   year: string;
   title: string;
   description: string;
 }
 
 export interface AboutData {
+  // SEO / Meta
+  metaTitle: string;
+  metaDescription: string;
+
+  // Hero Section
   tagline: string;
   title: string;
+  heroHeadingMain: string;
+  heroHeadingAccent: string;
   subtitle: string;
+  heroImage: string;
+  heroImageAlt: string;
+  heroImageCaption: string;
+
+  // Mission & Craft Story Section
+  missionEyebrow: string;
   missionHeading: string;
   missionParagraph1: string;
   missionParagraph2: string;
-  heroImage: string;
+  missionHighlights: MissionHighlight[];
   atelierImage: string;
-  craftImage: string;
+  atelierImageAlt: string;
+  atelierBadgeText: string;
+
+  // Stats Strip Section
+  showStats: boolean;
   stats: AboutStat[];
+
+  // Values / Pillars Section
+  showValues: boolean;
+  valuesEyebrow: string;
+  valuesHeading: string;
+  valuesSubtitle: string;
   values: AboutValue[];
-  team: TeamMember[];
+
+  // Milestones Section
+  showMilestones: boolean;
+  milestonesEyebrow: string;
+  milestonesHeading: string;
   milestones: Milestone[];
+
+  // Team Section
+  showTeam: boolean;
+  teamEyebrow: string;
+  teamHeading: string;
+  teamSubtitle: string;
+  team: TeamMember[];
+
+  // Contact & Bottom CTA Section
+  showContact: boolean;
+  contactEyebrow: string;
+  contactHeading: string;
+  contactSubtitle: string;
   contact: {
     address: string;
     email: string;
     phone: string;
     hours: string;
   };
+  craftImage: string;
+  craftImageAlt: string;
+  ctaLabel: string;
+  ctaButtonText: string;
+  ctaButtonLink: string;
 }
 
 export const initialAboutData: AboutData = {
-  tagline: "Our Story & Promise",
+  metaTitle: "About Us | SilkenDrift Bangladesh",
+  metaDescription:
+    "Learn about SilkenDrift Bangladesh, our export-quality clothing crafted in Dhaka, and our commitment to comfortable, long-lasting fashion.",
+
+  tagline: "Our Brand Story",
   title: "Quality Clothing Made for Bangladesh.",
+  heroHeadingMain: "Export Quality Clothes.",
+  heroHeadingAccent: "Crafted in Bangladesh.",
   subtitle:
     "We make premium everyday clothing with simple designs, comfortable fabrics, and long-lasting quality right here in Bangladesh.",
+  heroImage:
+    "https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1600&q=85",
+  heroImageAlt: "SilkenDrift Atelier",
+  heroImageCaption: "SilkenDrift Studio & Workshop, Dhaka, Bangladesh",
+
+  missionEyebrow: "The Founding Conviction",
   missionHeading: "Honest Quality Clothing Without the Luxury Markup",
   missionParagraph1:
     "SilkenDrift was started in 2021 with a simple belief: you shouldn't have to pay high imported prices to get world-class clothing. Bangladesh already makes the best garments for the world's top brands—we wanted to bring that same export-standard quality directly to people living here.",
   missionParagraph2:
     "We use pure cotton, strong selvedge denim, and warm wool fabrics. Every jacket, shirt, and pair of pants is carefully stitched, thoroughly quality-checked, and backed by a 7-day easy exchange guarantee.",
-  heroImage:
-    "https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1600&q=85",
+  missionHighlights: [
+    { id: "mh-1", value: "2021", label: "Founded in Dhaka" },
+    { id: "mh-2", value: "100%", label: "Export Grade Cotton" },
+    { id: "mh-3", value: "64", label: "Districts Delivery" },
+  ],
   atelierImage:
     "https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&w=1200&q=80",
-  craftImage:
-    "https://images.unsplash.com/photo-1582552938357-32b906df40cb?auto=format&fit=crop&w=1200&q=80",
+  atelierImageAlt: "Crafting garments",
+  atelierBadgeText: "Hand-inspected by master tailors before every delivery.",
+
+  showStats: true,
   stats: [
     {
+      id: "stat-1",
       value: "100%",
       label: "Pure & Honest Fabrics",
       description: "Breathable natural cotton, durable denim, and itch-free soft wool.",
     },
     {
+      id: "stat-2",
       value: "64",
       label: "Districts Delivery",
       description: "Fast courier delivery with Cash on Delivery and bKash across Bangladesh.",
     },
     {
+      id: "stat-3",
       value: "25,000+",
       label: "Happy Customers",
       description: "Men and women wearing SilkenDrift clothing in Dhaka, Chittagong, and beyond.",
     },
     {
+      id: "stat-4",
       value: "7 Days",
       label: "Easy Size Exchanges",
       description: "Simple, friendly return and exchange service if you need a different size.",
     },
   ],
+
+  showValues: true,
+  valuesEyebrow: "Our Promises",
+  valuesHeading: "What We Stand For",
+  valuesSubtitle:
+    "Honest quality, comfortable fabrics, and dependable service for everyone in Bangladesh.",
   values: [
     {
       id: "val-1",
@@ -129,6 +209,46 @@ export const initialAboutData: AboutData = {
         "Our support team is based in Dhaka. Call, message, or WhatsApp us anytime for sizing or order advice.",
     },
   ],
+
+  showMilestones: true,
+  milestonesEyebrow: "Our Journey",
+  milestonesHeading: "How SilkenDrift Grew in Bangladesh",
+  milestones: [
+    {
+      id: "ms-1",
+      year: "2021",
+      title: "SilkenDrift Starts in Dhaka",
+      description:
+        "We launched our first batch of handcrafted selvedge denim jeans and cotton chore jackets in Bangladesh.",
+    },
+    {
+      id: "ms-2",
+      year: "2023",
+      title: "Signature Winter Collection",
+      description:
+        "Introduced our popular double-layer wool coats and lightweight all-weather trench jackets.",
+    },
+    {
+      id: "ms-3",
+      year: "2024",
+      title: "Countrywide 64-District Courier Network",
+      description:
+        "Partnered with top local couriers to provide reliable Cash on Delivery to every district in Bangladesh.",
+    },
+    {
+      id: "ms-4",
+      year: "2026",
+      title: "Dhaka Studio & Online Flagship",
+      description:
+        "Opening our design studio and showroom in Banani/Gulshan while expanding our modern web shopping experience.",
+    },
+  ],
+
+  showTeam: true,
+  teamEyebrow: "Our Team",
+  teamHeading: "The People Behind SilkenDrift",
+  teamSubtitle:
+    "A dedicated team of Bangladeshi fashion designers, skilled master tailors, and garment craftsmen based in Dhaka.",
   team: [
     {
       id: "member-1",
@@ -163,38 +283,99 @@ export const initialAboutData: AboutData = {
       bio: "Oversees inventory flow, order fulfillment, and nationwide courier partner coordination across all 64 districts.",
     },
   ],
-  milestones: [
-    {
-      year: "2021",
-      title: "SilkenDrift Starts in Dhaka",
-      description:
-        "We launched our first batch of handcrafted selvedge denim jeans and cotton chore jackets in Bangladesh.",
-    },
-    {
-      year: "2023",
-      title: "Signature Winter Collection",
-      description:
-        "Introduced our popular double-layer wool coats and lightweight all-weather trench jackets.",
-    },
-    {
-      year: "2024",
-      title: "Countrywide 64-District Courier Network",
-      description:
-        "Partnered with top local couriers to provide reliable Cash on Delivery to every district in Bangladesh.",
-    },
-    {
-      year: "2026",
-      title: "Dhaka Studio & Online Flagship",
-      description:
-        "Opening our design studio and showroom in Banani/Gulshan while expanding our modern web shopping experience.",
-    },
-  ],
+
+  showContact: true,
+  contactEyebrow: "Visit Us or Call",
+  contactHeading: "Our Dhaka Studio & Customer Support",
+  contactSubtitle:
+    "Have questions about sizes, fabrics, or doorstep delivery? Contact us or visit our studio in Banani, Dhaka. We are always happy to help.",
   contact: {
     address: "SilkenDrift Studio, House 18, Road 11, Block D, Banani / Gulshan, Dhaka 1213, Bangladesh",
     email: "support@silkendrift.com",
     phone: "+880 1700-123456",
     hours: "Saturday – Thursday: 10:00 AM – 08:00 PM (BST)",
   },
+  craftImage:
+    "https://images.unsplash.com/photo-1582552938357-32b906df40cb?auto=format&fit=crop&w=1200&q=80",
+  craftImageAlt: "Atelier loom",
+  ctaLabel: "Explore Our Collections",
+  ctaButtonText: "Browse All Products",
+  ctaButtonLink: "/products",
+};
+
+/**
+ * Merges any legacy or partial AboutData from Firestore with initialAboutData defaults
+ * and normalizes Google Drive image links.
+ */
+export const normalizeAboutData = (raw?: Partial<AboutData> | null): AboutData => {
+  const src = raw || {};
+  const heroImageRaw = src.heroImage || initialAboutData.heroImage;
+  const atelierImageRaw = src.atelierImage || initialAboutData.atelierImage;
+  const craftImageRaw = src.craftImage || initialAboutData.craftImage;
+
+  const teamArray = Array.isArray(src.team)
+    ? src.team.map((member) => ({
+        ...member,
+        avatar: normalizeGoogleDriveImageUrl(member.avatar) || member.avatar,
+      }))
+    : initialAboutData.team;
+
+  return {
+    ...initialAboutData,
+    ...src,
+    metaTitle: src.metaTitle ?? initialAboutData.metaTitle,
+    metaDescription: src.metaDescription ?? initialAboutData.metaDescription,
+    tagline: src.tagline ?? initialAboutData.tagline,
+    title: src.title ?? initialAboutData.title,
+    heroHeadingMain: src.heroHeadingMain ?? initialAboutData.heroHeadingMain,
+    heroHeadingAccent: src.heroHeadingAccent ?? initialAboutData.heroHeadingAccent,
+    subtitle: src.subtitle ?? initialAboutData.subtitle,
+    heroImage: normalizeGoogleDriveImageUrl(heroImageRaw) || heroImageRaw,
+    heroImageAlt: src.heroImageAlt ?? initialAboutData.heroImageAlt,
+    heroImageCaption: src.heroImageCaption ?? initialAboutData.heroImageCaption,
+    missionEyebrow: src.missionEyebrow ?? initialAboutData.missionEyebrow,
+    missionHeading: src.missionHeading ?? initialAboutData.missionHeading,
+    missionParagraph1: src.missionParagraph1 ?? initialAboutData.missionParagraph1,
+    missionParagraph2: src.missionParagraph2 ?? initialAboutData.missionParagraph2,
+    missionHighlights: Array.isArray(src.missionHighlights)
+      ? src.missionHighlights
+      : initialAboutData.missionHighlights,
+    atelierImage: normalizeGoogleDriveImageUrl(atelierImageRaw) || atelierImageRaw,
+    atelierImageAlt: src.atelierImageAlt ?? initialAboutData.atelierImageAlt,
+    atelierBadgeText: src.atelierBadgeText ?? initialAboutData.atelierBadgeText,
+    showStats: typeof src.showStats === "boolean" ? src.showStats : initialAboutData.showStats,
+    stats: Array.isArray(src.stats) ? src.stats : initialAboutData.stats,
+    showValues: typeof src.showValues === "boolean" ? src.showValues : initialAboutData.showValues,
+    valuesEyebrow: src.valuesEyebrow ?? initialAboutData.valuesEyebrow,
+    valuesHeading: src.valuesHeading ?? initialAboutData.valuesHeading,
+    valuesSubtitle: src.valuesSubtitle ?? initialAboutData.valuesSubtitle,
+    values: Array.isArray(src.values) ? src.values : initialAboutData.values,
+    showMilestones:
+      typeof src.showMilestones === "boolean" ? src.showMilestones : initialAboutData.showMilestones,
+    milestonesEyebrow: src.milestonesEyebrow ?? initialAboutData.milestonesEyebrow,
+    milestonesHeading: src.milestonesHeading ?? initialAboutData.milestonesHeading,
+    milestones: Array.isArray(src.milestones) ? src.milestones : initialAboutData.milestones,
+    showTeam: typeof src.showTeam === "boolean" ? src.showTeam : initialAboutData.showTeam,
+    teamEyebrow: src.teamEyebrow ?? initialAboutData.teamEyebrow,
+    teamHeading: src.teamHeading ?? initialAboutData.teamHeading,
+    teamSubtitle: src.teamSubtitle ?? initialAboutData.teamSubtitle,
+    team: teamArray,
+    showContact: typeof src.showContact === "boolean" ? src.showContact : initialAboutData.showContact,
+    contactEyebrow: src.contactEyebrow ?? initialAboutData.contactEyebrow,
+    contactHeading: src.contactHeading ?? initialAboutData.contactHeading,
+    contactSubtitle: src.contactSubtitle ?? initialAboutData.contactSubtitle,
+    contact: {
+      address: src.contact?.address ?? initialAboutData.contact.address,
+      email: src.contact?.email ?? initialAboutData.contact.email,
+      phone: src.contact?.phone ?? initialAboutData.contact.phone,
+      hours: src.contact?.hours ?? initialAboutData.contact.hours,
+    },
+    craftImage: normalizeGoogleDriveImageUrl(craftImageRaw) || craftImageRaw,
+    craftImageAlt: src.craftImageAlt ?? initialAboutData.craftImageAlt,
+    ctaLabel: src.ctaLabel ?? initialAboutData.ctaLabel,
+    ctaButtonText: src.ctaButtonText ?? initialAboutData.ctaButtonText,
+    ctaButtonLink: src.ctaButtonLink ?? initialAboutData.ctaButtonLink,
+  };
 };
 
 let memoryCachedAboutData: AboutData | null = null;
@@ -209,7 +390,7 @@ export const fetchAboutDataFromFirestore = async (): Promise<AboutData> => {
     const snap = await getDoc(docRef);
 
     if (snap.exists()) {
-      const data = snap.data() as AboutData;
+      const data = normalizeAboutData(snap.data() as Partial<AboutData>);
       memoryCachedAboutData = data;
       if (typeof window !== "undefined") {
         try {
@@ -229,7 +410,7 @@ export const fetchAboutDataFromFirestore = async (): Promise<AboutData> => {
     if (typeof window !== "undefined") {
       try {
         const raw = localStorage.getItem(LOCAL_STORAGE_ABOUT_KEY);
-        if (raw) return JSON.parse(raw) as AboutData;
+        if (raw) return normalizeAboutData(JSON.parse(raw) as Partial<AboutData>);
       } catch {}
     }
     return memoryCachedAboutData || initialAboutData;
@@ -345,14 +526,68 @@ export const seedAboutDataToFirestore = async (force: boolean = false) => {
   const docRef = doc(db, "about_page", "main");
   await setDoc(
     docRef,
-    {
+    sanitizeForFirestore({
       ...initialAboutData,
       updatedAt: serverTimestamp(),
-    },
+    }),
     { merge: !force }
   );
 
+  if (force && typeof window !== "undefined") {
+    try {
+      localStorage.setItem(LOCAL_STORAGE_ABOUT_KEY, JSON.stringify(initialAboutData));
+    } catch {}
+  }
+
   return { success: true, message: "About Us data successfully saved to Firebase Firestore!" };
+};
+
+/**
+ * Save full or partial About Us page content to Cloud Firestore with cache synchronization
+ */
+export const saveAboutDataToFirestore = async (
+  partialOrFull: Partial<AboutData>
+): Promise<{ success: boolean; data: AboutData }> => {
+  memoryCachedAboutData = null;
+  const docRef = doc(db, "about_page", "main");
+
+  let existingRaw: Partial<AboutData> = {};
+  try {
+    const snap = await getDoc(docRef);
+    if (snap.exists()) {
+      existingRaw = snap.data() as Partial<AboutData>;
+    }
+  } catch {
+    // fallback to existing local cache if offline
+  }
+
+  const merged = normalizeAboutData({
+    ...existingRaw,
+    ...partialOrFull,
+    contact: {
+      ...initialAboutData.contact,
+      ...(existingRaw.contact || {}),
+      ...(partialOrFull.contact || {}),
+    },
+  });
+
+  await setDoc(
+    docRef,
+    sanitizeForFirestore({
+      ...merged,
+      updatedAt: serverTimestamp(),
+    }),
+    { merge: true }
+  );
+
+  memoryCachedAboutData = merged;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(LOCAL_STORAGE_ABOUT_KEY, JSON.stringify(merged));
+    } catch {}
+  }
+
+  return { success: true, data: merged };
 };
 
 /**
@@ -439,7 +674,7 @@ export const subscribeToAboutDataFromFirestore = (
       docRef,
       (snap) => {
         if (snap.exists()) {
-          const data = snap.data() as AboutData;
+          const data = normalizeAboutData(snap.data() as Partial<AboutData>);
           memoryCachedAboutData = data;
           try {
             localStorage.setItem(LOCAL_STORAGE_ABOUT_KEY, JSON.stringify(data));

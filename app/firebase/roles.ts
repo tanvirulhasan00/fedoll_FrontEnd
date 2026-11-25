@@ -26,6 +26,7 @@ export type AdminTab =
   | "payments"
   | "customers"
   | "staff"
+  | "about"
   | "team"
   | "coupons"
   | "banners"
@@ -344,6 +345,7 @@ export const getRoleAllowedTabs = (role?: string | null): AdminTab[] => {
         "payments",
         "customers",
         "staff",
+        "about",
         "team",
         "coupons",
         "banners",
@@ -366,6 +368,7 @@ export const getRoleAllowedTabs = (role?: string | null): AdminTab[] => {
         "payments",
         "customers",
         "staff",
+        "about",
         "team",
         "coupons",
         "banners",

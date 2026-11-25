@@ -58,6 +58,7 @@ import AdminBlogsTab from "~/components/admin/AdminBlogsTab";
 import AdminShippingTab from "~/components/admin/AdminShippingTab";
 import AdminCustomersTab from "~/components/admin/AdminCustomersTab";
 import AdminTeamTab from "~/components/admin/AdminTeamTab";
+import AdminAboutTab from "~/components/admin/AdminAboutTab";
 import AdminCouponsTab from "~/components/admin/AdminCouponsTab";
 import AdminBannersTab from "~/components/admin/AdminBannersTab";
 import AdminMessagesTab from "~/components/admin/AdminMessagesTab";
@@ -119,6 +120,9 @@ export default function AdminDashboardPage() {
     "payments",
     "customers",
     "staff",
+    "about",
+    "team",
+    "reviews",
     "coupons",
     "banners",
     "messages",
@@ -491,6 +495,14 @@ export default function AdminDashboardPage() {
                     ? userRole === "salesman"
                       ? "My Staff Account & Profile"
                       : "Staff & App Roles Management"
+                    : currentTab === "about"
+                    ? "About Us Page CMS"
+                    : currentTab === "team"
+                    ? isAdmin
+                      ? "About Us Page CMS"
+                      : "Our Team (About Us)"
+                    : currentTab === "reviews"
+                    ? "Customer Reviews"
                     : currentTab === "coupons"
                     ? "Promo Codes & Discounts"
                     : currentTab === "messages"
@@ -647,9 +659,15 @@ export default function AdminDashboardPage() {
                     />
                   )}
 
-                  {currentTab === "team" && (
+                  {(currentTab === "about" || (currentTab === "team" && isAdmin)) && (
+                    <AdminAboutTab
+                      initialSection={currentTab === "team" ? "team" : "hero"}
+                    />
+                  )}
+
+                  {currentTab === "team" && !isAdmin && (
                     <AdminTeamTab
-                      canManage={userRole === "admin" || userRole === "manager"}
+                      canManage={userRole === "manager"}
                     />
                   )}
 

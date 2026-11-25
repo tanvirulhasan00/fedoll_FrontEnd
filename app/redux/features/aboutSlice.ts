@@ -6,6 +6,7 @@ import {
 import {
   fetchAboutDataFromFirestore,
   seedAboutDataToFirestore,
+  saveAboutDataToFirestore,
   initialAboutData,
   type AboutData,
   type TeamMember,
@@ -59,6 +60,22 @@ export const seedAboutData = createAsyncThunk(
   }
 );
 
+/**
+ * Save About Us page data to Cloud Firestore
+ */
+export const saveAboutData = createAsyncThunk(
+  "about/saveAboutData",
+  async (payload: Partial<AboutData>, { rejectWithValue }) => {
+    try {
+      const res = await saveAboutDataToFirestore(payload);
+      return res.data;
+    } catch (err: unknown) {
+      const error = err as Error;
+      return rejectWithValue(error.message || "Failed to save about data");
+    }
+  }
+);
+
 export const aboutSlice = createSlice({
   name: "about",
   initialState,
@@ -100,6 +117,21 @@ export const aboutSlice = createSlice({
       })
       .addCase(seedAboutData.rejected, (state) => {
         state.syncing = false;
+      })
+      .addCase(saveAboutData.pending, (state) => {
+        state.syncing = true;
+        state.error = null;
+      })
+      .addCase(saveAboutData.fulfilled, (state, action) => {
+        state.syncing = false;
+        if (action.payload) {
+          state.data = action.payload;
+        }
+      })
+      .addCase(saveAboutData.rejected, (state, action) => {
+        state.syncing = false;
+        state.error =
+          (action.payload as string) || "Failed to save about data";
       });
   },
 });

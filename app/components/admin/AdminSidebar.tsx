@@ -23,6 +23,7 @@ import {
   StarIcon,
   UserGroupIcon,
   CreditCardIcon,
+  BuildingLibraryIcon,
 } from "@heroicons/react/24/outline";
 import type { AuthUser } from "~/redux/features/auth/authSlice";
 import {
@@ -99,6 +100,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       badge: normalizeRole(user?.role) === "salesman" ? undefined : "Roles",
     },
     {
+      id: "about",
+      label: "About Us Page",
+      icon: BuildingLibraryIcon,
+      badge: "CMS",
+    },
+    {
       id: "team",
       label: "Our Team (About Us)",
       icon: UserGroupIcon,
@@ -129,7 +136,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
   const roleConfig = getRoleConfig(user?.role);
   const allowedTabs = getRoleAllowedTabs(user?.role);
-  const visibleNavItems = navItems.filter((item) => allowedTabs.includes(item.id));
+  const visibleNavItems = navItems.filter((item) => {
+    if (!allowedTabs.includes(item.id)) return false;
+    // Admin manages Team Members inside the unified About Us Page CMS
+    if (item.id === "team" && allowedTabs.includes("about")) return false;
+    return true;
+  });
 
   const handleTabClick = (tab: AdminTab) => {
     onSelectTab(tab);

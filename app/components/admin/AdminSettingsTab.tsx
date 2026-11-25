@@ -497,13 +497,13 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
           </div>
           <div>
             <h3 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
-              <span>Our Atelier Team (About Us)</span>
+              <span>About Us Page &amp; Team CMS</span>
               <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300">
                 Live Storefront
               </span>
             </h3>
             <p className="text-xs text-gray-500 dark:text-neutral-400 mt-0.5">
-              Curate the leadership, fashion designers, patternmakers, and tailors featured in the team section.
+              Edit all hero banners, mission stories, stats, pillars, milestones, studio contact info, and team members on the About Us page.
             </p>
           </div>
         </div>
@@ -520,11 +520,11 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
           </Link>
           <button
             type="button"
-            onClick={() => onNavigateTab ? onNavigateTab("team") : undefined}
+            onClick={() => onNavigateTab ? onNavigateTab("about") : undefined}
             className="px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold shadow-md shadow-orange-500/20 active:scale-98 transition cursor-pointer flex items-center gap-1.5"
           >
             <UserGroupIcon className="size-4" />
-            <span>Manage Our Team</span>
+            <span>Manage About Us Page</span>
           </button>
         </div>
       </div>
