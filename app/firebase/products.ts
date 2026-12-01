@@ -15,6 +15,7 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebase.config";
 import { sanitizeForFirestore } from "./firestore";
+import { removeProductIdsFromAllWishlists } from "./wishlist";
 
 
 export type ProductCategory =
@@ -1467,6 +1468,60 @@ export const initialProductsData: ProductItem[] = [
 ];
 
 const PRODUCTS_CACHE_KEY = "fedoll_products_v1";
+const HOME_PRODUCTS_CACHE_KEY = "fedoll_home_products";
+const WISHLIST_CACHE_KEY = "fedoll_wishlist";
+
+/**
+ * Purges deleted or non-existent product IDs from all browser caches and in-memory seed data.
+ */
+export const removeProductsFromLocalCaches = (ids: string[]) => {
+  const cleanIds = ids.map((id) => String(id).trim()).filter(Boolean);
+  if (cleanIds.length === 0) return;
+  const idSet = new Set(cleanIds);
+
+  if (typeof window !== "undefined") {
+    try {
+      const updatedCatalog = getLocalProducts().filter(
+        (p) => !idSet.has(String(p.id).trim())
+      );
+      localStorage.setItem(PRODUCTS_CACHE_KEY, JSON.stringify(updatedCatalog));
+    } catch {}
+
+    try {
+      const rawHome = localStorage.getItem(HOME_PRODUCTS_CACHE_KEY);
+      if (rawHome) {
+        const parsedHome = JSON.parse(rawHome);
+        if (Array.isArray(parsedHome)) {
+          const filteredHome = parsedHome.filter(
+            (p: ProductItem) => !idSet.has(String(p?.id || "").trim())
+          );
+          localStorage.setItem(HOME_PRODUCTS_CACHE_KEY, JSON.stringify(filteredHome));
+        }
+      }
+    } catch {}
+
+    try {
+      const rawWishlist = localStorage.getItem(WISHLIST_CACHE_KEY);
+      if (rawWishlist) {
+        const parsedWishlist = JSON.parse(rawWishlist);
+        if (Array.isArray(parsedWishlist)) {
+          const filteredWishlist = parsedWishlist.filter(
+            (wId: unknown) => !idSet.has(String(wId).trim())
+          );
+          localStorage.setItem(WISHLIST_CACHE_KEY, JSON.stringify(filteredWishlist));
+        }
+      }
+    } catch {}
+  }
+
+  try {
+    for (let i = initialProductsData.length - 1; i >= 0; i--) {
+      if (idSet.has(String(initialProductsData[i].id).trim())) {
+        initialProductsData.splice(i, 1);
+      }
+    }
+  } catch {}
+};
 
 export const getLocalProducts = (): ProductItem[] => {
   if (typeof window === "undefined") return [];
@@ -1500,6 +1555,22 @@ export const saveAllLocalProducts = (products: ProductItem[]) => {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(PRODUCTS_CACHE_KEY, JSON.stringify(products));
+    localStorage.setItem(HOME_PRODUCTS_CACHE_KEY, JSON.stringify(products));
+
+    // Also prune stale product IDs from local wishlist when authoritative product list is empty or updated
+    const validIdSet = new Set(products.map((p) => String(p.id).trim()));
+    const rawWishlist = localStorage.getItem(WISHLIST_CACHE_KEY);
+    if (rawWishlist) {
+      const parsedWishlist = JSON.parse(rawWishlist);
+      if (Array.isArray(parsedWishlist)) {
+        const pruned = parsedWishlist.filter((wId: unknown) =>
+          validIdSet.has(String(wId).trim())
+        );
+        if (pruned.length !== parsedWishlist.length) {
+          localStorage.setItem(WISHLIST_CACHE_KEY, JSON.stringify(pruned));
+        }
+      }
+    }
   } catch (err) {
     console.warn("Could not cache products to local storage:", err);
   }
@@ -1682,34 +1753,44 @@ export const fetchProductByIdFromFirestore = async (
 ): Promise<ProductItem | null> => {
   if (!id) return null;
   const idStr = String(id).trim();
+  let firestoreResponded = false;
 
   // Primary: Live Firestore Read
   try {
     const docRef = doc(db, "products", idStr);
     const snap = await getDoc(docRef);
+    firestoreResponded = true;
 
     if (snap.exists()) {
-      const p = ensureProductHasVariants({ id: snap.id, ...(snap.data() as DocumentData) } as ProductItem);
+      const p = ensureProductHasVariants({
+        id: snap.id,
+        ...(snap.data() as DocumentData),
+      } as ProductItem);
       saveLocalProduct(p);
       return p;
     }
+
+    // Firestore confirmed the product does not exist (deleted or invalid ID).
+    // Purge stale references instead of falling back to local cache or static seed data.
+    removeProductsFromLocalCaches([idStr]);
+    return null;
   } catch (err) {
     console.warn(`Could not fetch product ${id} from Firestore:`, err);
   }
 
-  // Secondary Fallback: Local Cache
-  const local = getLocalProducts().find(
-    (p) => String(p.id).trim() === idStr || p.name.trim().toLowerCase() === idStr.toLowerCase()
-  );
-  if (local) {
-    return ensureProductHasVariants(local);
+  // Offline Fallback ONLY (when Firestore request itself failed)
+  if (!firestoreResponded) {
+    const local = getLocalProducts().find(
+      (p) =>
+        String(p.id).trim() === idStr ||
+        p.name.trim().toLowerCase() === idStr.toLowerCase()
+    );
+    if (local) {
+      return ensureProductHasVariants(local);
+    }
   }
 
-  // Tertiary Fallback: In-memory Catalog
-  const fallback = initialProductsData.find(
-    (p) => String(p.id).trim() === idStr || p.name.trim().toLowerCase() === idStr.toLowerCase()
-  );
-  return fallback ? ensureProductHasVariants(fallback) : null;
+  return null;
 };
 
 /**
@@ -1919,21 +2000,8 @@ export const saveProductToFirestore = async (
 export const deleteProductFromFirestore = async (id: string): Promise<boolean> => {
   await deleteDoc(doc(db, "products", id));
 
-  try {
-    const updated = getLocalProducts().filter((p) => p.id !== id);
-    saveAllLocalProducts(updated);
-  } catch (err) {
-    console.warn("Could not update local products cache on delete:", err);
-  }
-
-  try {
-    const index = initialProductsData.findIndex((p) => p.id === id);
-    if (index >= 0) {
-      initialProductsData.splice(index, 1);
-    }
-  } catch (err) {
-    console.warn("Could not mutate in-memory initialProductsData on delete:", err);
-  }
+  removeProductsFromLocalCaches([id]);
+  await removeProductIdsFromAllWishlists([id]);
 
   return true;
 };
@@ -1957,24 +2025,8 @@ export const deleteMultipleProductsFromFirestore = async (
     await batch.commit();
   }
 
-  try {
-    const idSet = new Set(ids);
-    const updated = getLocalProducts().filter((p) => !idSet.has(p.id));
-    saveAllLocalProducts(updated);
-  } catch (err) {
-    console.warn("Could not update local products cache on batch delete:", err);
-  }
-
-  try {
-    const idSet = new Set(ids);
-    for (let i = initialProductsData.length - 1; i >= 0; i--) {
-      if (idSet.has(initialProductsData[i].id)) {
-        initialProductsData.splice(i, 1);
-      }
-    }
-  } catch (err) {
-    console.warn("Could not mutate in-memory initialProductsData on batch delete:", err);
-  }
+  removeProductsFromLocalCaches(ids);
+  await removeProductIdsFromAllWishlists(ids);
 
   return true;
 };

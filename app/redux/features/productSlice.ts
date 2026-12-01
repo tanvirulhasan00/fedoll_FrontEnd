@@ -221,6 +221,19 @@ export const productSlice = createSlice({
         } catch {}
       }
     },
+    removeProductsByIds: (state, action: PayloadAction<string[]>) => {
+      const idSet = new Set((action.payload || []).map((id) => String(id).trim()));
+      if (idSet.size === 0) return;
+      state.items = state.items.filter((p) => !idSet.has(String(p.id).trim()));
+      if (state.currentProduct && idSet.has(String(state.currentProduct.id).trim())) {
+        state.currentProduct = null;
+      }
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem("fedoll_products_v1", JSON.stringify(state.items));
+        } catch {}
+      }
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -248,6 +261,7 @@ export const productSlice = createSlice({
       .addCase(fetchProductById.pending, (state) => {
         state.loadingProduct = true;
         state.productError = null;
+        state.currentProduct = null;
       })
       .addCase(fetchProductById.fulfilled, (state, action) => {
         state.loadingProduct = false;
@@ -255,6 +269,7 @@ export const productSlice = createSlice({
       })
       .addCase(fetchProductById.rejected, (state, action) => {
         state.loadingProduct = false;
+        state.currentProduct = null;
         state.productError = (action.payload as string) || "Product not found";
       })
       // fetchProductCategories
@@ -308,6 +323,7 @@ export const {
   clearCurrentProduct,
   setProductCategories,
   setProducts,
+  removeProductsByIds,
 } = productSlice.actions;
 
 export default productSlice.reducer;

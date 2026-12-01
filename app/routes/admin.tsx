@@ -2,7 +2,8 @@ import React, { useState, useEffect } from "react";
 import { useSearchParams, Link, useNavigate } from "react-router";
 import { useAppDispatch, useAppSelector } from "~/redux/hooks/hook";
 import { setUser } from "~/redux/features/auth/authSlice";
-import { setProductCategories } from "~/redux/features/productSlice";
+import { setProductCategories, setProducts as setReduxProducts } from "~/redux/features/productSlice";
+import { setHomeProducts } from "~/redux/features/homeSlice";
 import {
   fetchProductsFromFirestore,
   fetchCategoriesFromFirestore,
@@ -216,6 +217,8 @@ export default function AdminDashboardPage() {
 
       setOrders(fetchedOrders);
       setProducts(fetchedProducts);
+      dispatch(setReduxProducts(fetchedProducts));
+      dispatch(setHomeProducts(fetchedProducts));
       setCategories(fetchedCategories);
       dispatch(setProductCategories(fetchedCategories));
       setCustomers(fetchedCustomers);

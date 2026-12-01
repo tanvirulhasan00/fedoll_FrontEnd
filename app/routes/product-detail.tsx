@@ -12,9 +12,14 @@ import {
   fetchProducts,
   fetchProductCategories,
   clearCurrentProduct,
+  removeProductsByIds,
 } from "~/redux/features/productSlice";
 import { addToCart } from "~/redux/features/cart/cartSlice";
-import { toggleWishlistAsync } from "~/redux/features/homeSlice";
+import {
+  toggleWishlistAsync,
+  removeWishlistIds,
+  removeHomeProductsByIds,
+} from "~/redux/features/homeSlice";
 import {
   getVariantImages,
   getProductVariant,
@@ -25,6 +30,7 @@ import {
   extractGoogleDriveFileId,
   getGoogleDriveThumbnailUrl,
   isStaffRole,
+  saveUserWishlistToFirestore,
 } from "~/firebase";
 import {
   ShoppingBagIcon,
@@ -112,6 +118,21 @@ export default function ProductDetailPage() {
       dispatch(clearCurrentProduct());
     };
   }, [id, dispatch]);
+
+  // If product was deleted or does not exist in Firestore, purge stale ID from caches & wishlist
+  useEffect(() => {
+    if (id && !loadingProduct && productError && !currentProduct) {
+      dispatch(removeProductsByIds([id]));
+      dispatch(removeHomeProductsByIds([id]));
+      if (wishlistIds.includes(id)) {
+        const cleaned = wishlistIds.filter((wId) => wId !== id);
+        dispatch(removeWishlistIds([id]));
+        if (user?.uid) {
+          saveUserWishlistToFirestore(user.uid, cleaned).catch(() => {});
+        }
+      }
+    }
+  }, [id, loadingProduct, productError, currentProduct, wishlistIds, user?.uid, dispatch]);
 
   useEffect(() => {
     if (allProducts.length === 0) {

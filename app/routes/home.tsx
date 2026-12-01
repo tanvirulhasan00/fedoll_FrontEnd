@@ -16,6 +16,7 @@ import {
   setSpotlightBanners,
   setHomeProducts,
   setPublishedReviews,
+  pruneWishlistWithLiveProductIds,
 } from "~/redux/features/homeSlice";
 import { fetchBlogs, setBlogs } from "~/redux/features/blogSlice";
 import {
@@ -54,8 +55,10 @@ const Home = () => {
 
     // Subscribe to realtime product catalog updates
     const unsubscribeProducts = subscribeToProductsFromFirestore((liveProducts) => {
-      dispatch(setProducts(liveProducts || []));
-      dispatch(setHomeProducts(liveProducts || []));
+      const list = liveProducts || [];
+      dispatch(setProducts(list));
+      dispatch(setHomeProducts(list));
+      dispatch(pruneWishlistWithLiveProductIds(list.map((p) => p.id)));
     });
 
     // Subscribe to realtime style journal articles

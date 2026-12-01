@@ -4,7 +4,10 @@ import { useAppDispatch, useAppSelector } from "~/redux/hooks/hook";
 import {
   toggleWishlistAsync,
   setWishlist,
+  removeWishlistIds,
+  removeHomeProductsByIds,
 } from "~/redux/features/homeSlice";
+import { removeProductsByIds } from "~/redux/features/productSlice";
 import { addToCart } from "~/redux/features/cart/cartSlice";
 import {
   fetchProductByIdFromFirestore,
@@ -36,6 +39,7 @@ export const WishlistView: React.FC = () => {
   const [fetchedMissingProducts, setFetchedMissingProducts] = useState<
     ProductItem[]
   >([]);
+  const [confirmedDeletedIds, setConfirmedDeletedIds] = useState<string[]>([]);
   const [loadingMissing, setLoadingMissing] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [sortBy, setSortBy] = useState<"default" | "price-asc" | "price-desc">(
@@ -43,40 +47,84 @@ export const WishlistView: React.FC = () => {
   );
   const [addingAll, setAddingAll] = useState(false);
 
-  // Combine products known in Redux
+  // Combine products known in Redux (excluding any confirmed deleted from Firestore)
   const knownProductsMap = useMemo(() => {
+    const deletedSet = new Set(confirmedDeletedIds);
     const map = new Map<string, ProductItem>();
-    catalogProducts.forEach((p) => map.set(p.id, p));
-    homeProducts.forEach((p) => map.set(p.id, p));
-    fetchedMissingProducts.forEach((p) => map.set(p.id, p));
+    catalogProducts.forEach((p) => {
+      if (!deletedSet.has(p.id)) map.set(p.id, p);
+    });
+    homeProducts.forEach((p) => {
+      if (!deletedSet.has(p.id)) map.set(p.id, p);
+    });
+    fetchedMissingProducts.forEach((p) => {
+      if (!deletedSet.has(p.id)) map.set(p.id, p);
+    });
     return map;
-  }, [catalogProducts, homeProducts, fetchedMissingProducts]);
+  }, [catalogProducts, homeProducts, fetchedMissingProducts, confirmedDeletedIds]);
 
-  // Fetch any wishlisted product IDs that are not loaded in cache yet
+  // Verify every wishlisted product ID against live Cloud Firestore and prune any deleted items
   useEffect(() => {
-    const missingIds = wishlistIds.filter((id) => !knownProductsMap.has(id));
-    if (missingIds.length === 0) return;
+    if (wishlistIds.length === 0) {
+      setLoadingMissing(false);
+      return;
+    }
 
     let isMounted = true;
     setLoadingMissing(true);
 
-    Promise.all(missingIds.map((id) => fetchProductByIdFromFirestore(id)))
-      .then((results) => {
+    Promise.all(
+      wishlistIds.map(async (id) => {
+        const product = await fetchProductByIdFromFirestore(id);
+        return { id, product };
+      })
+    )
+      .then(async (results) => {
         if (!isMounted) return;
-        const valid = results.filter(
-          (p): p is ProductItem => p !== null && p !== undefined
-        );
-        if (valid.length > 0) {
+
+        const validProducts: ProductItem[] = [];
+        const deletedIds: string[] = [];
+
+        results.forEach(({ id, product }) => {
+          if (product) {
+            validProducts.push(product);
+          } else {
+            deletedIds.push(id);
+          }
+        });
+
+        if (validProducts.length > 0) {
           setFetchedMissingProducts((prev) => {
-            const combined = [...prev, ...valid];
-            const unique = Array.from(
+            const combined = [...prev.filter((p) => !deletedIds.includes(p.id)), ...validProducts];
+            return Array.from(
               new Map(combined.map((item) => [item.id, item])).values()
             );
-            return unique;
           });
         }
+
+        if (deletedIds.length > 0) {
+          setConfirmedDeletedIds((prev) =>
+            Array.from(new Set([...prev, ...deletedIds]))
+          );
+          const deletedSet = new Set(deletedIds);
+          const remainingIds = wishlistIds.filter((id) => !deletedSet.has(id));
+
+          dispatch(removeWishlistIds(deletedIds));
+          dispatch(removeProductsByIds(deletedIds));
+          dispatch(removeHomeProductsByIds(deletedIds));
+
+          if (user?.uid) {
+            await saveUserWishlistToFirestore(user.uid, remainingIds);
+          }
+
+          toast.info(
+            deletedIds.length === 1
+              ? "1 unavailable product was removed from your wishlist."
+              : `${deletedIds.length} unavailable products were removed from your wishlist.`
+          );
+        }
       })
-      .catch((err) => console.warn("Failed to fetch wishlisted products:", err))
+      .catch((err) => console.warn("Failed to verify wishlisted products:", err))
       .finally(() => {
         if (isMounted) setLoadingMissing(false);
       });
@@ -84,7 +132,7 @@ export const WishlistView: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [wishlistIds, knownProductsMap]);
+  }, [wishlistIds, user?.uid, dispatch]);
 
   // Resolve array of loved products in the exact order of wishlistIds
   const lovedProducts = useMemo(() => {

@@ -23,6 +23,7 @@ import {
   type ProductReview,
   fetchUserWishlistFromFirestore,
   saveUserWishlistToFirestore,
+  filterExistingWishlistProductIds,
 } from "~/firebase";
 
 export interface HomeState {
@@ -232,6 +233,43 @@ export const homeSlice = createSlice({
         }
       }
     },
+    removeWishlistIds: (state, action: PayloadAction<string[]>) => {
+      const idSet = new Set((action.payload || []).map((id) => String(id).trim()));
+      if (idSet.size === 0) return;
+      state.wishlistIds = state.wishlistIds.filter((id) => !idSet.has(String(id).trim()));
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem("fedoll_wishlist", JSON.stringify(state.wishlistIds));
+        } catch {}
+      }
+    },
+    removeHomeProductsByIds: (state, action: PayloadAction<string[]>) => {
+      const idSet = new Set((action.payload || []).map((id) => String(id).trim()));
+      if (idSet.size === 0) return;
+      state.products = state.products.filter((p) => !idSet.has(String(p.id).trim()));
+      if (state.quickViewProduct && idSet.has(String(state.quickViewProduct.id).trim())) {
+        state.quickViewProduct = null;
+      }
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(HOME_PRODUCTS_CACHE_KEY, JSON.stringify(state.products));
+        } catch {}
+      }
+    },
+    pruneWishlistWithLiveProductIds: (state, action: PayloadAction<string[]>) => {
+      const validIdSet = new Set((action.payload || []).map((id) => String(id).trim()));
+      const nextWishlist = state.wishlistIds.filter((id) =>
+        validIdSet.has(String(id).trim())
+      );
+      if (nextWishlist.length !== state.wishlistIds.length) {
+        state.wishlistIds = nextWishlist;
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem("fedoll_wishlist", JSON.stringify(state.wishlistIds));
+          } catch {}
+        }
+      }
+    },
     setHeroBannersFromProducts: (state, action: PayloadAction<ProductItem[]>) => {
       const prods = action.payload;
       if (prods && prods.length > 0) {
@@ -415,16 +453,21 @@ export const syncWishlistWithFirestore = createAsyncThunk(
       const state = getState() as { home: HomeState };
       const localWishlist = state.home.wishlistIds;
 
-      // Merge cloud and local so no products are lost
+      // Merge cloud and local, then prune any products that no longer exist in Firestore
       const merged = Array.from(new Set([...cloudWishlist, ...localWishlist]));
-      dispatch(setWishlist(merged));
+      const { validIds, removedIds } = await filterExistingWishlistProductIds(merged);
+      dispatch(setWishlist(validIds));
 
-      // If local added any new items not yet in cloud, persist merged list
-      if (merged.length !== cloudWishlist.length) {
-        await saveUserWishlistToFirestore(userId, merged);
+      // Persist back if local added new items or deleted products were pruned
+      if (
+        removedIds.length > 0 ||
+        validIds.length !== cloudWishlist.length ||
+        validIds.some((id) => !cloudWishlist.includes(id))
+      ) {
+        await saveUserWishlistToFirestore(userId, validIds);
       }
 
-      return merged;
+      return validIds;
     } catch (err) {
       console.warn("Failed to sync wishlist with Firestore:", err);
       return [];
@@ -440,8 +483,11 @@ export const {
   setQuickViewProduct,
   setWishlist,
   toggleWishlist,
+  removeWishlistIds,
   setHeroBanners,
   setHomeProducts,
+  removeHomeProductsByIds,
+  pruneWishlistWithLiveProductIds,
   setHeroBannersFromProducts,
   setSpotlightBanners,
   setActiveSpotlightIndex,

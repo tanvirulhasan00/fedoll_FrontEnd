@@ -24,6 +24,9 @@ import {
   isProductInCategory,
 } from "~/firebase";
 import { Spinner } from "~/components/ui/spinner";
+import { useAppDispatch } from "~/redux/hooks/hook";
+import { removeProductsByIds } from "~/redux/features/productSlice";
+import { removeHomeProductsByIds, removeWishlistIds } from "~/redux/features/homeSlice";
 
 interface AdminProductsTabProps {
   products: ProductItem[];
@@ -40,6 +43,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
   onRefresh,
   canManageProducts = true,
 }) => {
+  const dispatch = useAppDispatch();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [localProducts, setLocalProducts] = useState<ProductItem[]>(products || []);
@@ -126,6 +130,10 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
         const target = itemsToDelete[0];
         await deleteProductFromFirestore(target.id);
 
+        dispatch(removeProductsByIds([target.id]));
+        dispatch(removeHomeProductsByIds([target.id]));
+        dispatch(removeWishlistIds([target.id]));
+
         setLocalProducts((prev) =>
           prev.filter((p) => String(p.id).trim() !== String(target.id).trim())
         );
@@ -133,14 +141,18 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
         toast.success(`Garment "${target.name}" deleted from store catalog.`);
       } else {
         const targetIds = itemsToDelete.map((p) => p.id);
-        const count = await deleteMultipleProductsFromFirestore(targetIds);
+        await deleteMultipleProductsFromFirestore(targetIds);
         const targetIdSet = new Set(targetIds);
+
+        dispatch(removeProductsByIds(targetIds));
+        dispatch(removeHomeProductsByIds(targetIds));
+        dispatch(removeWishlistIds(targetIds));
 
         setLocalProducts((prev) =>
           prev.filter((p) => !targetIdSet.has(p.id))
         );
         setSelectedIds((prev) => prev.filter((id) => !targetIdSet.has(id)));
-        toast.success(`Successfully deleted ${count} garments from store catalog.`);
+        toast.success(`Successfully deleted ${targetIds.length} garments from store catalog.`);
       }
 
       setDeleteModalOpen(false);

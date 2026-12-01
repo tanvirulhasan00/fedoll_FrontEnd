@@ -1,7 +1,10 @@
 import {
+  collection,
   doc,
   getDoc,
+  getDocs,
   setDoc,
+  updateDoc,
   serverTimestamp,
   type DocumentData,
 } from "firebase/firestore";
@@ -92,4 +95,109 @@ export const toggleProductInWishlistFirestore = async (
   }
   await saveUserWishlistToFirestore(userId, updated);
   return updated;
+};
+
+/**
+ * Verifies wishlist product IDs directly against Cloud Firestore `products` collection.
+ * Returns only IDs that still exist (plus any IDs that couldn't be verified due to offline error),
+ * along with the confirmed deleted/missing `removedIds`.
+ */
+export const filterExistingWishlistProductIds = async (
+  wishlistIds: string[]
+): Promise<{ validIds: string[]; removedIds: string[] }> => {
+  const uniqueIds = Array.from(
+    new Set((wishlistIds || []).map((id) => String(id).trim()).filter(Boolean))
+  );
+  if (uniqueIds.length === 0) {
+    return { validIds: [], removedIds: [] };
+  }
+
+  const results = await Promise.all(
+    uniqueIds.map(async (id) => {
+      try {
+        const snap = await getDoc(doc(db, "products", id));
+        return { id, exists: snap.exists(), verified: true };
+      } catch {
+        // Network/offline error: do not discard user's saved item
+        return { id, exists: true, verified: false };
+      }
+    })
+  );
+
+  const validIds: string[] = [];
+  const removedIds: string[] = [];
+
+  for (const res of results) {
+    if (res.verified && !res.exists) {
+      removedIds.push(res.id);
+    } else {
+      validIds.push(res.id);
+    }
+  }
+
+  return { validIds, removedIds };
+};
+
+/**
+ * Admin cleanup: Removes deleted product IDs from Firestore `wishlists` and `users` documents.
+ */
+export const removeProductIdsFromAllWishlists = async (
+  deletedProductIds: string[]
+): Promise<void> => {
+  const cleanIds = Array.from(
+    new Set((deletedProductIds || []).map((id) => String(id).trim()).filter(Boolean))
+  );
+  if (cleanIds.length === 0) return;
+
+  const deletedSet = new Set(cleanIds);
+
+  // 1. Clean dedicated `wishlists` collection
+  try {
+    const wishSnap = await getDocs(collection(db, "wishlists"));
+    const tasks: Promise<void>[] = [];
+    wishSnap.forEach((docSnap) => {
+      const data = docSnap.data() as DocumentData;
+      if (Array.isArray(data.productIds)) {
+        const filtered = data.productIds.filter(
+          (id: unknown) => !deletedSet.has(String(id).trim())
+        );
+        if (filtered.length !== data.productIds.length) {
+          tasks.push(
+            updateDoc(docSnap.ref, {
+              productIds: filtered,
+              updatedAt: serverTimestamp(),
+            }).catch(() => {})
+          );
+        }
+      }
+    });
+    if (tasks.length > 0) await Promise.all(tasks);
+  } catch (err) {
+    console.warn("Could not batch-clean wishlists collection:", err);
+  }
+
+  // 2. Clean `users` collection `wishlist` arrays
+  try {
+    const usersSnap = await getDocs(collection(db, "users"));
+    const tasks: Promise<void>[] = [];
+    usersSnap.forEach((docSnap) => {
+      const data = docSnap.data() as DocumentData;
+      if (Array.isArray(data.wishlist)) {
+        const filtered = data.wishlist.filter(
+          (id: unknown) => !deletedSet.has(String(id).trim())
+        );
+        if (filtered.length !== data.wishlist.length) {
+          tasks.push(
+            updateDoc(docSnap.ref, {
+              wishlist: filtered,
+              wishlistUpdatedAt: serverTimestamp(),
+            }).catch(() => {})
+          );
+        }
+      }
+    });
+    if (tasks.length > 0) await Promise.all(tasks);
+  } catch (err) {
+    console.warn("Could not batch-clean users wishlist arrays:", err);
+  }
 };

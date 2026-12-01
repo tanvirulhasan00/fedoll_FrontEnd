@@ -7,9 +7,10 @@ import {
   inferRoleFromEmail,
   isStaffRole,
   normalizeRole,
+  filterExistingWishlistProductIds,
 } from "~/firebase";
 import { setUser } from "./features/auth/authSlice";
-import { syncWishlistWithFirestore } from "./features/homeSlice";
+import { setWishlist, syncWishlistWithFirestore } from "./features/homeSlice";
 import { useAppDispatch } from "./hooks/hook";
 
 function AuthSync({ children }: { children: React.ReactNode }) {
@@ -59,6 +60,20 @@ function AuthSync({ children }: { children: React.ReactNode }) {
         dispatch(syncWishlistWithFirestore(firebaseUser.uid));
       } else {
         dispatch(setUser(null));
+        // Validate local wishlist against Firestore so deleted products don't linger for guests
+        try {
+          const rawWishlist =
+            typeof window !== "undefined" ? localStorage.getItem("fedoll_wishlist") : null;
+          if (rawWishlist) {
+            const parsed = JSON.parse(rawWishlist);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              const { validIds, removedIds } = await filterExistingWishlistProductIds(parsed);
+              if (removedIds.length > 0) {
+                dispatch(setWishlist(validIds));
+              }
+            }
+          }
+        } catch {}
       }
     });
 
