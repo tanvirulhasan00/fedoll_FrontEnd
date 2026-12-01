@@ -1,42 +1,51 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="100%" height="100%" fill="none" className="select-none">
   <defs>
-    <filter id="hoodieShadow" x="-10%" y="-10%" width="120%" height="120%">
-      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000000" flood-opacity="0.25" />
+    <filter id="hoodieShadow" x="-15%" y="-10%" width="130%" height="120%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.24" />
     </filter>
+    <linearGradient id="navyFleece" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#1E3A8A" />
+      <stop offset="55%" stop-color="#172554" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </linearGradient>
   </defs>
 
   <g id="clothing-hoodie-navy" filter="url(#hoodieShadow)">
-    <!-- Hood Collar Behind Neck -->
-    <path d="M165 160 C175 140 225 140 235 160 C250 175 255 195 240 205 L230 185 C220 180 180 180 170 185 L160 205 C145 195 150 175 165 160 Z" fill="#14213d" stroke="#0f172a" stroke-width="1.5" />
+    <path d="M168 164 C174 146, 226 146, 232 164 C240 172, 238 184, 228 188 L172 188 C162 184, 160 172, 168 164 Z" fill="#0F172A" stroke="#1E3A8A" stroke-width="1" />
 
-    <!-- Left & Right Sleeves -->
-    <path d="M125 190 L98 250 L92 345 C90 360 96 375 106 375 L124 375 C130 375 132 365 130 355 L138 275 L144 215 Z" fill="#1e293b" stroke="#0f172a" stroke-width="1.5" />
-    <path d="M275 190 L302 250 L308 345 C310 360 304 375 294 375 L276 375 C270 375 268 365 270 355 L262 275 L256 215 Z" fill="#1e293b" stroke="#0f172a" stroke-width="1.5" />
-    <!-- Cuffs -->
-    <path d="M96 360 L126 360 L124 375 L94 375 Z" fill="#0f172a" />
-    <path d="M274 360 L304 360 L306 375 L276 375 Z" fill="#0f172a" />
+    <path d="M174 172
+             C150 175, 125 182, 113 200
+             C104 220, 99 265, 97 314
+             C96 340, 97 360, 99 374
+             L124 374
+             C126 355, 128 328, 132 292
+             C136 266, 141 248, 147 238
+             L146 420
+             C146 425, 152 428, 160 428
+             L240 428
+             C248 428, 254 425, 254 420
+             L253 238
+             C259 248, 264 266, 268 292
+             C272 328, 274 355, 276 374
+             L301 374
+             C303 360, 304 340, 303 314
+             C301 265, 296 220, 287 200
+             C275 182, 250 175, 226 172
+             C214 185, 186 185, 174 172 Z"
+          fill="url(#navyFleece)" stroke="#1E40AF" stroke-width="1.2" />
 
-    <!-- Main Torso Body -->
-    <path d="M142 205 L180 192 C192 190 208 190 220 192 L258 205 L255 410 C255 418 248 424 240 424 L160 424 C152 424 145 418 145 410 Z" fill="#1e3a8a" stroke="#172554" stroke-width="1.5" />
+    <path d="M168 172 C178 164, 222 164, 232 172 C238 182, 233 196, 222 199 C208 190, 192 190, 178 199 C167 196, 162 182, 168 172 Z" fill="url(#navyFleece)" stroke="#2563EB" stroke-width="0.9" opacity="0.95" />
 
-    <!-- Kangaroo Pocket -->
-    <path d="M165 330 L235 330 L245 390 L155 390 Z" fill="#1e40af" stroke="#1e3a8a" stroke-width="1.5" />
-    <!-- Pocket Welts -->
-    <line x1="165" y1="330" x2="155" y2="390" stroke="#0f172a" stroke-width="2" stroke-linecap="round" />
-    <line x1="235" y1="330" x2="245" y2="390" stroke="#0f172a" stroke-width="2" stroke-linecap="round" />
+    <path d="M98 358 L125 358 L124 374 L99 374 Z" fill="#0F172A" stroke="#1E3A8A" stroke-width="1" />
+    <path d="M275 358 L302 358 L301 374 L276 374 Z" fill="#0F172A" stroke="#1E3A8A" stroke-width="1" />
 
-    <!-- Drawstrings -->
-    <path d="M188 195 L185 240 L188 245" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
-    <circle cx="188" cy="246" r="2" fill="#E2E8F0" />
-    <path d="M212 195 L215 240 L212 245" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
-    <circle cx="212" cy="246" r="2" fill="#E2E8F0" />
+    <path d="M164 328 L236 328 L245 392 L155 392 Z" fill="#1E40AF" stroke="#1E3A8A" stroke-width="1.2" opacity="0.85" />
 
-    <!-- Ribbed Bottom Hem -->
-    <rect x="145" y="410" width="110" height="18" rx="3" fill="#172554" stroke="#0f172a" stroke-width="1" />
-    <line x1="165" y1="410" x2="165" y2="428" stroke="#1e3a8a" stroke-width="1" />
-    <line x1="185" y1="410" x2="185" y2="428" stroke="#1e3a8a" stroke-width="1" />
-    <line x1="200" y1="410" x2="200" y2="428" stroke="#1e3a8a" stroke-width="1" />
-    <line x1="215" y1="410" x2="215" y2="428" stroke="#1e3a8a" stroke-width="1" />
-    <line x1="235" y1="410" x2="235" y2="428" stroke="#1e3a8a" stroke-width="1" />
+    <path d="M188 188 L185 232 L187 242" stroke="#F8FAFC" stroke-width="2" stroke-linecap="round" />
+    <circle cx="187" cy="243" r="2" fill="#E2E8F0" />
+    <path d="M212 188 L215 232 L213 242" stroke="#F8FAFC" stroke-width="2" stroke-linecap="round" />
+    <circle cx="213" cy="243" r="2" fill="#E2E8F0" />
+
+    <rect x="146" y="408" width="108" height="20" rx="4" fill="#0F172A" stroke="#1E3A8A" stroke-width="1" />
   </g>
 </svg>

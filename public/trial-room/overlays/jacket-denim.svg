@@ -1,35 +1,55 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="100%" height="100%" fill="none" className="select-none">
   <defs>
-    <filter id="denimShadow" x="-10%" y="-10%" width="120%" height="120%">
-      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000000" flood-opacity="0.25" />
+    <filter id="denimShadow" x="-15%" y="-10%" width="130%" height="120%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#0F172A" flood-opacity="0.22" />
     </filter>
+    <linearGradient id="denimBodyGrad" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#2563EB" />
+      <stop offset="50%" stop-color="#1D4ED8" />
+      <stop offset="100%" stop-color="#1E3A8A" />
+    </linearGradient>
   </defs>
 
   <g id="clothing-jacket-denim" filter="url(#denimShadow)">
-    <!-- Denim Collar -->
-    <path d="M165 178 L195 208 L200 196 L205 208 L235 178 L200 172 Z" fill="#1e3a8a" stroke="#d97706" stroke-width="1.5" />
-    <path d="M165 180 L152 208 L178 206 Z" fill="#1d4ed8" stroke="#d97706" stroke-width="1.5" />
-    <path d="M235 180 L248 208 L222 206 Z" fill="#1d4ed8" stroke="#d97706" stroke-width="1.5" />
+    <!-- Continuous Jacket Body + Smooth Anatomical Sleeves -->
+    <path d="M174 172
+             C150 176, 126 183, 114 202
+             C105 224, 100 268, 98 316
+             C97 342, 98 360, 100 372
+             L124 372
+             C126 354, 128 326, 132 292
+             C136 266, 142 246, 148 238
+             L146 420
+             C146 425, 152 428, 160 428
+             L240 428
+             C248 428, 254 425, 254 420
+             L252 238
+             C258 246, 264 266, 268 292
+             C272 326, 274 354, 276 372
+             L300 372
+             C302 360, 303 342, 302 316
+             C300 268, 295 224, 286 202
+             C274 183, 250 176, 226 172
+             C216 196, 184 196, 174 172 Z"
+          fill="url(#denimBodyGrad)" stroke="#1E3A8A" stroke-width="1.3" />
 
-    <!-- Sleeves -->
-    <path d="M125 192 L96 250 L90 350 C88 362 96 370 106 370 L122 370 C128 370 130 362 130 352 L136 270 L142 215 Z" fill="#1e40af" stroke="#1e3a8a" stroke-width="1.5" />
-    <path d="M275 192 L304 250 L310 350 C312 362 304 370 294 370 L278 370 C272 370 270 362 270 352 L264 270 L258 215 Z" fill="#1e40af" stroke="#1e3a8a" stroke-width="1.5" />
+    <!-- Folded Denim Collar & Lapels -->
+    <path d="M174 172 L162 204 L188 198 L174 172 Z" fill="#1E40AF" stroke="#D97706" stroke-width="1.2" />
+    <path d="M226 172 L238 204 L212 198 L226 172 Z" fill="#1E40AF" stroke="#D97706" stroke-width="1.2" />
+    <path d="M174 172 C185 184, 215 184, 226 172 L218 168 C208 176, 192 176, 182 168 Z" fill="#1E3A8A" stroke="#D97706" stroke-width="1.1" />
 
-    <!-- Main Jacket Body -->
-    <path d="M140 205 L178 188 L222 188 L260 205 L258 420 C258 426 252 430 244 430 L156 430 C148 430 142 426 142 420 Z" fill="#1d4ed8" stroke="#1e3a8a" stroke-width="1.5" />
+    <!-- Contrast Topstitching & Brass Buttons -->
+    <line x1="199" y1="194" x2="199" y2="426" stroke="#D97706" stroke-width="1.5" stroke-dasharray="3 2.5" />
+    <circle cx="199" cy="222" r="3" fill="#F59E0B" stroke="#78350F" stroke-width="0.9" />
+    <circle cx="199" cy="268" r="3" fill="#F59E0B" stroke="#78350F" stroke-width="0.9" />
+    <circle cx="199" cy="314" r="3" fill="#F59E0B" stroke="#78350F" stroke-width="0.9" />
+    <circle cx="199" cy="360" r="3" fill="#F59E0B" stroke="#78350F" stroke-width="0.9" />
+    <circle cx="199" cy="404" r="3" fill="#F59E0B" stroke="#78350F" stroke-width="0.9" />
 
-    <!-- Brass Shank Buttons & Orange Contrast Stitching -->
-    <line x1="199" y1="206" x2="199" y2="430" stroke="#d97706" stroke-width="1.8" stroke-dasharray="3 3" />
-    <circle cx="199" cy="235" r="3.5" fill="#d97706" stroke="#78350f" stroke-width="1" />
-    <circle cx="199" cy="285" r="3.5" fill="#d97706" stroke="#78350f" stroke-width="1" />
-    <circle cx="199" cy="335" r="3.5" fill="#d97706" stroke="#78350f" stroke-width="1" />
-    <circle cx="199" cy="385" r="3.5" fill="#d97706" stroke="#78350f" stroke-width="1" />
-
-    <!-- Dual Chest Flap Pockets -->
-    <path d="M152 245 L182 245 L182 275 L167 282 L152 275 Z" fill="#1e40af" stroke="#d97706" stroke-width="1.4" />
-    <circle cx="167" cy="255" r="2.5" fill="#d97706" />
-
-    <path d="M218 245 L248 245 L248 275 L233 282 L218 275 Z" fill="#1e40af" stroke="#d97706" stroke-width="1.4" />
-    <circle cx="233" cy="255" r="2.5" fill="#d97706" />
+    <!-- Chest Utility Pockets -->
+    <path d="M156 238 L184 238 L184 270 L170 277 L156 270 Z" fill="#1E40AF" stroke="#D97706" stroke-width="1.2" />
+    <circle cx="170" cy="249" r="2.2" fill="#F59E0B" />
+    <path d="M216 238 L244 238 L244 270 L230 277 L216 270 Z" fill="#1E40AF" stroke="#D97706" stroke-width="1.2" />
+    <circle cx="230" cy="249" r="2.2" fill="#F59E0B" />
   </g>
 </svg>

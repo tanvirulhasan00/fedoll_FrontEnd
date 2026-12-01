@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import {
   removeBackgroundFromImageElement,
   createMannequinFittedOverlay,
+  trimTransparentCanvasMargins,
   type AiOverlayAnalysis,
 } from "~/services/aiOverlayService";
 import type { TryOnCategory, TryOnAvatarGender } from "~/firebase";
@@ -65,7 +66,7 @@ export const AdminAiOverlayModal: React.FC<AdminAiOverlayModalProps> = ({
   const [previewAvatar, setPreviewAvatar] = useState<TryOnAvatarGender>("male");
   const [activeTab, setActiveTab] = useState<"mannequin" | "cutout">("mannequin");
 
-  // Pick first available image on open
+  // Pick first available image on open and safely trim any existing 400x800 overlay margins
   useEffect(() => {
     if (isOpen) {
       const valid = availableImages.filter((img) => img && img.trim().length > 0);
@@ -74,7 +75,16 @@ export const AdminAiOverlayModal: React.FC<AdminAiOverlayModalProps> = ({
       }
       if (currentOverlay) {
         setFitted400x800Url(currentOverlay);
-        setCroppedCutoutUrl(currentOverlay);
+        setCroppedCutoutUrl("");
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          const trimmed = trimTransparentCanvasMargins(img);
+          if (trimmed) {
+            setCroppedCutoutUrl(trimmed);
+          }
+        };
+        img.src = currentOverlay;
       }
     }
   }, [isOpen, availableImages, currentOverlay]);
@@ -118,8 +128,12 @@ export const AdminAiOverlayModal: React.FC<AdminAiOverlayModalProps> = ({
       try {
         const res = removeBackgroundFromImageElement(img, {
           tolerance: tol,
-          feather: 8,
+          feather: 6,
           autoCrop: true,
+          isolatePrimaryGarment: true,
+          category,
+          extractGarmentOnly: true,
+          aiHints: aiAnalysis,
         });
         setCroppedCutoutUrl(res.croppedDataUrl);
         updateFittedCanvas(res.croppedDataUrl, category, scale, offsetX, offsetY, previewAvatar);
@@ -178,8 +192,12 @@ export const AdminAiOverlayModal: React.FC<AdminAiOverlayModalProps> = ({
         try {
           const cutout = removeBackgroundFromImageElement(img, {
             tolerance,
-            feather: 8,
+            feather: 6,
             autoCrop: true,
+            isolatePrimaryGarment: true,
+            category: analysis.category,
+            extractGarmentOnly: true,
+            aiHints: analysis,
           });
           setCroppedCutoutUrl(cutout.croppedDataUrl);
 
@@ -557,7 +575,7 @@ export const AdminAiOverlayModal: React.FC<AdminAiOverlayModalProps> = ({
                         <div className="relative w-[240px] sm:w-[280px] aspect-[1/2] flex items-center justify-center">
                           {/* Base Realistic Human Model */}
                           <img
-                            src={`/trial-room/avatars/${previewAvatar}.svg?v=20261124`}
+                            src={`/trial-room/avatars/${previewAvatar}.svg?v=20261201-2`}
                             alt={`${previewAvatar} mannequin`}
                             className="absolute inset-0 w-full h-full object-contain pointer-events-none drop-shadow-2xl z-10"
                           />

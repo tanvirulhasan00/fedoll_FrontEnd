@@ -295,6 +295,7 @@ export const SelectedLook: React.FC = () => {
 
           {/* Save Look Button */}
           <button
+            id="trigger-save-look-btn"
             type="button"
             onClick={() => setShowSaveInput((prev) => !prev)}
             disabled={itemCount === 0}

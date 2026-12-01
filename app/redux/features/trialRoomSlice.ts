@@ -19,7 +19,7 @@ import {
   getLocalSavedLooks,
 } from "~/firebase";
 
-const LOCAL_STORAGE_SELECTIONS_KEY = "fedoll_trial_room_selections_v1";
+const LOCAL_STORAGE_SELECTIONS_KEY = "fedoll_trial_room_selections_v3";
 
 interface SavedSelections {
   avatar: AvatarType;
@@ -62,6 +62,14 @@ const persistSelections = (avatar: AvatarType, items: SavedSelections["items"]) 
 
 export type CameraViewPreset = "full" | "torso" | "head" | "shoes";
 
+export interface FitAdjustment {
+  x: number; // percentage shift (-15..15)
+  y: number; // percentage shift (-15..15)
+  scale: number; // scale multiplier (0.75..1.35)
+}
+
+export type OverlayFitMode = "studio" | "photo";
+
 export interface TrialRoomState {
   currentAvatar: AvatarType;
   activeCategory: TryOnCategory;
@@ -70,11 +78,18 @@ export interface TrialRoomState {
   viewPreset: CameraViewPreset;
   hotspotsVisible: boolean;
   isFullscreen: boolean;
+  studioTheme: "light" | "dark";
   selectedItems: {
     clothing?: SelectedLookItem;
     shoes?: SelectedLookItem;
     glasses?: SelectedLookItem;
     cap?: SelectedLookItem;
+  };
+  fitAdjustments: {
+    [key in TryOnCategory]?: FitAdjustment;
+  };
+  fitModes: {
+    [key in TryOnCategory]?: OverlayFitMode;
   };
   removedItemNotice: string | null;
   savedLooks: SavedLook[];
@@ -93,7 +108,10 @@ const initialState: TrialRoomState = {
   viewPreset: "full",
   hotspotsVisible: false,
   isFullscreen: false,
+  studioTheme: "light",
   selectedItems: initialSaved.items,
+  fitAdjustments: {},
+  fitModes: {},
   removedItemNotice: null,
   savedLooks: [],
   loadingSavedLooks: false,
@@ -219,6 +237,8 @@ export const trialRoomSlice = createSlice({
         price: product.price,
         image: displayImage,
       };
+      delete state.fitAdjustments[category];
+      delete state.fitModes[category];
 
       persistSelections(state.currentAvatar, state.selectedItems);
     },
@@ -258,6 +278,8 @@ export const trialRoomSlice = createSlice({
 
     removeItem: (state, action: PayloadAction<TryOnCategory>) => {
       delete state.selectedItems[action.payload];
+      delete state.fitAdjustments[action.payload];
+      delete state.fitModes[action.payload];
       persistSelections(state.currentAvatar, state.selectedItems);
     },
 
@@ -272,8 +294,46 @@ export const trialRoomSlice = createSlice({
       }
     },
 
+    adjustItemFit: (
+      state,
+      action: PayloadAction<{
+        category: TryOnCategory;
+        x?: number;
+        y?: number;
+        scale?: number;
+      }>
+    ) => {
+      const { category, x, y, scale } = action.payload;
+      const prev = state.fitAdjustments[category] || { x: 0, y: 0, scale: 1 };
+      state.fitAdjustments[category] = {
+        x: x !== undefined ? Math.min(18, Math.max(-18, Number(x.toFixed(1)))) : prev.x,
+        y: y !== undefined ? Math.min(18, Math.max(-18, Number(y.toFixed(1)))) : prev.y,
+        scale:
+          scale !== undefined
+            ? Math.min(1.4, Math.max(0.7, Number(scale.toFixed(2))))
+            : prev.scale,
+      };
+    },
+
+    resetItemFit: (state, action: PayloadAction<TryOnCategory>) => {
+      delete state.fitAdjustments[action.payload];
+    },
+
+    setItemFitMode: (
+      state,
+      action: PayloadAction<{ category: TryOnCategory; mode: OverlayFitMode }>
+    ) => {
+      state.fitModes[action.payload.category] = action.payload.mode;
+    },
+
+    setStudioTheme: (state, action: PayloadAction<"light" | "dark">) => {
+      state.studioTheme = action.payload;
+    },
+
     clearLook: (state) => {
       state.selectedItems = {};
+      state.fitAdjustments = {};
+      state.fitModes = {};
       state.removedItemNotice = null;
       persistSelections(state.currentAvatar, {});
     },
@@ -378,6 +438,10 @@ export const {
   updateSelectedItemVariant,
   removeItem,
   setItemOverlay,
+  adjustItemFit,
+  resetItemFit,
+  setItemFitMode,
+  setStudioTheme,
   clearLook,
   loadSavedLook,
   setActiveCategory,

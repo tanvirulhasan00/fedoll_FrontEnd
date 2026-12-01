@@ -55,6 +55,23 @@ export const ProductPicker: React.FC = () => {
     [productId: string]: { color?: string; size?: string };
   }>({});
 
+  // Count compatible items per category tab
+  const categoryCounts = useMemo(() => {
+    const counts: Record<TryOnCategory, number> = {
+      clothing: 0,
+      shoes: 0,
+      glasses: 0,
+      cap: 0,
+    };
+    allProducts.forEach((product) => {
+      const cat = inferTryOnCategory(product);
+      if (isProductCompatibleWithAvatar(product, currentAvatar as TryOnAvatarGender)) {
+        counts[cat] = (counts[cat] || 0) + 1;
+      }
+    });
+    return counts;
+  }, [allProducts, currentAvatar]);
+
   // Filter products for active category and current avatar compatibility
   const filteredProducts = useMemo(() => {
     return allProducts.filter((product) => {
@@ -201,7 +218,12 @@ export const ProductPicker: React.FC = () => {
                 }`}
               >
                 <span className="text-lg leading-none mb-1">{tab.icon}</span>
-                <span className="truncate w-full text-center">{tab.name}</span>
+                <span className="truncate w-full text-center">
+                  {tab.name}{" "}
+                  <span className="text-[10px] opacity-65 font-semibold">
+                    ({categoryCounts[tab.id]})
+                  </span>
+                </span>
 
                 {/* Equipped dot indicator */}
                 {hasEquipped && (
@@ -251,7 +273,7 @@ export const ProductPicker: React.FC = () => {
       </div>
 
       {/* Products Grid Area */}
-      <div className="p-3 sm:p-4 flex-1 overflow-y-auto max-h-[500px] sm:max-h-[560px]">
+      <div className="p-3 sm:p-4 flex-1 overflow-y-auto max-h-[600px] lg:max-h-[720px]">
         {filteredProducts.length === 0 ? (
           <div className="p-8 text-center flex flex-col items-center justify-center text-stone-500 dark:text-neutral-400">
             <div className="size-12 rounded-full bg-stone-100 dark:bg-neutral-800 flex items-center justify-center mb-3">
@@ -280,12 +302,8 @@ export const ProductPicker: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             {filteredProducts.map((product) => {
               const isEquipped = equippedItem?.product.id === product.id;
-              const hasOverlay = Boolean(
-                product.tryOnOverlay ||
-                  resolveEffectiveOverlay(
-                    { product, category: activeCategory },
-                    currentAvatar as TryOnAvatarGender
-                  ).overlayUrl
+              const hasCustomOverlay = Boolean(
+                product.tryOnOverlay && product.tryOnOverlay.trim()
               );
               const variantState = selectedVariants[product.id];
 
@@ -315,8 +333,15 @@ export const ProductPicker: React.FC = () => {
                   }`}
                 >
                   <div>
-                    {/* Thumbnail & Badges */}
-                    <div className="relative aspect-square rounded-xl overflow-hidden bg-stone-100 dark:bg-neutral-800 mb-2.5">
+                    {/* Thumbnail & Badges (Click photo directly to Try / Toggle on model) */}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        isEquipped ? dispatch(removeItem(activeCategory)) : handleSelectProduct(product)
+                      }
+                      className="relative aspect-[4/5] w-full rounded-xl overflow-hidden bg-[#F7F6F3] dark:bg-neutral-800 mb-2.5 cursor-pointer block text-left"
+                      title={isEquipped ? `Remove ${product.name}` : `Try ${product.name} on model`}
+                    >
                       <img
                         src={cardImage}
                         alt={product.name}
@@ -325,15 +350,15 @@ export const ProductPicker: React.FC = () => {
                       />
 
                       {/* 2D Overlay Ready Badge */}
-                      {hasOverlay ? (
+                      {hasCustomOverlay ? (
                         <div className="absolute top-2 left-2 bg-black/75 backdrop-blur-xs text-white text-[9px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 border border-white/20">
                           <SparklesIcon className="size-2.5 text-orange-400" />
-                          <span>Custom 2D Overlay</span>
+                          <span>2D Studio Fit</span>
                         </div>
                       ) : (
-                        <div className="absolute top-2 left-2 bg-black/60 backdrop-blur-xs text-orange-300 text-[9px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 border border-white/10">
+                        <div className="absolute top-2 left-2 bg-black/65 backdrop-blur-xs text-orange-300 text-[9px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 border border-white/10">
                           <SparklesIcon className="size-2.5 text-orange-400" />
-                          <span>2D Live Preview</span>
+                          <span>Auto Dress Extract</span>
                         </div>
                       )}
 
@@ -344,7 +369,7 @@ export const ProductPicker: React.FC = () => {
                           <span>Wearing</span>
                         </div>
                       )}
-                    </div>
+                    </button>
 
                     {/* Product Name & Price */}
                     <h4 className="text-xs font-bold text-gray-900 dark:text-white line-clamp-1 leading-snug">

@@ -1,25 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="100%" height="100%" fill="none" className="select-none">
   <defs>
-    <filter id="childShoeShadow" x="-10%" y="-10%" width="120%" height="120%">
-      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000000" flood-opacity="0.25" />
+    <filter id="childShoeShadow" x="-15%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000000" flood-opacity="0.2" />
     </filter>
   </defs>
 
   <g id="shoes-child-canvas" filter="url(#childShoeShadow)">
-    <!-- Left Child Sneaker -->
-    <path d="M165 698 L158 720 C156 728 161 734 170 734 L194 734 C198 734 199 729 198 723 L194 698 Z" fill="#0284c7" stroke="#0369a1" stroke-width="1.5" />
-    <!-- White Rubber Toe Cap -->
-    <path d="M160 722 C160 728 166 732 174 732 L190 732 L190 720 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1" />
-    <!-- White Sole -->
-    <rect x="156" y="730" width="42" height="6" rx="2" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1" />
-    <line x1="156" y1="732" x2="198" y2="732" stroke="#e11d48" stroke-width="1" />
+    <!-- Left Child Sneaker Aligned to Child Base Feet (y: 732..776) -->
+    <path d="M156 732 L152 756 C151 765, 155 771, 163 771 L193 771 C197 771, 198 766, 197 758 L191 732 Z" fill="#0284C7" stroke="#0369A1" stroke-width="1.2" />
+    <path d="M154 759 C155 765, 161 769, 171 769 L190 769 L190 757 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9" />
+    <path d="M152 765 L197 765 C198 771, 195 775, 190 775 L161 775 C155 775, 152 771, 152 765 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1" />
+    <line x1="153" y1="769" x2="196" y2="769" stroke="#E11D48" stroke-width="1" />
 
-    <!-- Right Child Sneaker -->
-    <path d="M206 698 L202 723 C201 729 202 734 206 734 L230 734 C239 734 244 728 242 720 L235 698 Z" fill="#0284c7" stroke="#0369a1" stroke-width="1.5" />
-    <!-- White Rubber Toe Cap -->
-    <path d="M210 720 L210 732 L226 732 C234 732 240 728 240 722 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1" />
-    <!-- White Sole -->
-    <rect x="202" y="730" width="42" height="6" rx="2" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1" />
-    <line x1="202" y1="732" x2="244" y2="732" stroke="#e11d48" stroke-width="1" />
+    <!-- Right Child Sneaker Aligned to Child Base Feet (y: 732..776) -->
+    <path d="M209 732 L203 758 C202 766, 203 771, 207 771 L237 771 C245 771, 249 765, 248 756 L244 732 Z" fill="#0284C7" stroke="#0369A1" stroke-width="1.2" />
+    <path d="M210 757 L210 769 L229 769 C239 769, 245 765, 246 759 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9" />
+    <path d="M203 765 L248 765 C248 771, 245 775, 239 775 L210 775 C205 775, 202 771, 203 765 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1" />
+    <line x1="204" y1="769" x2="247" y2="769" stroke="#E11D48" stroke-width="1" />
   </g>
 </svg>

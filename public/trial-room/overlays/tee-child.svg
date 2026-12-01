@@ -1,26 +1,41 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="100%" height="100%" fill="none" className="select-none">
   <defs>
-    <filter id="childTeeShadow" x="-10%" y="-10%" width="120%" height="120%">
-      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000000" flood-opacity="0.2" />
+    <filter id="childTeeShadow" x="-15%" y="-10%" width="130%" height="120%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#1C1917" flood-opacity="0.18" />
     </filter>
+    <linearGradient id="childTeeGrad" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#FB923C" />
+      <stop offset="100%" stop-color="#EA580C" />
+    </linearGradient>
   </defs>
 
   <g id="clothing-tee-child" filter="url(#childTeeShadow)">
-    <!-- Crewneck Ribbing -->
-    <path d="M182 224 C186 238 214 238 218 224" stroke="#ea580c" stroke-width="4" stroke-linecap="round" fill="none" />
+    <!-- Fitted Youth Short-Sleeve Crewneck Aligned to Child Torso (Y: 198..412) -->
+    <path d="M178 198
+             C156 202, 136 210, 126 226
+             L114 278
+             L138 286
+             L152 256
+             L154 406
+             C154 411, 160 414, 168 414
+             L232 414
+             C240 414, 246 411, 246 406
+             L248 256
+             L262 286
+             L286 278
+             L274 226
+             C264 210, 244 202, 222 198
+             C214 214, 186 214, 178 198 Z"
+          fill="url(#childTeeGrad)" stroke="#C2410C" stroke-width="1.2" />
 
-    <!-- Sleeves -->
-    <path d="M136 240 L115 285 C112 292 116 298 122 298 L138 296 L152 265 Z" fill="#ea580c" stroke="#c2410c" stroke-width="1.5" />
-    <path d="M264 240 L285 285 C288 292 284 298 278 298 L262 296 L248 265 Z" fill="#ea580c" stroke="#c2410c" stroke-width="1.5" />
+    <path d="M178 198 C186 214, 214 214, 222 198" stroke="#C2410C" stroke-width="3.5" stroke-linecap="round" fill="none" />
 
-    <!-- Main Tee Body -->
-    <path d="M144 246 L182 226 L218 226 L256 246 L250 410 C250 415 244 418 238 418 L162 418 C156 418 150 415 150 410 Z" fill="#f97316" stroke="#c2410c" stroke-width="1.5" />
-
-    <!-- Fun Graphic Badge / Mountain Sun motif -->
-    <circle cx="200" cy="310" r="26" fill="#fed7aa" />
-    <path d="M184 322 L196 304 L208 322 Z" fill="#ea580c" />
-    <path d="M202 322 L212 310 L220 322 Z" fill="#c2410c" />
-    <circle cx="216" cy="298" r="4" fill="#fbbf24" />
-    <text x="200" y="352" text-anchor="middle" font-size="9" font-weight="bold" fill="#7c2d12" font-family="sans-serif" letter-spacing="1">LITTLE EXPLORER</text>
+    <circle cx="200" cy="296" r="24" fill="#FED7AA" />
+    <path d="M186 308 L197 291 L208 308 Z" fill="#EA580C" />
+    <path d="M202 308 L211 297 L218 308 Z" fill="#C2410C" />
+    <circle cx="215" cy="285" r="3.5" fill="#FBBF24" />
+    <text x="200" y="335" text-anchor="middle" font-size="8.2" font-weight="800" fill="#7C2D12" font-family="sans-serif" letter-spacing="0.8">
+      LITTLE EXPLORER
+    </text>
   </g>
 </svg>

@@ -1,33 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="100%" height="100%" fill="none" className="select-none">
   <defs>
-    <filter id="shoeShadow" x="-10%" y="-10%" width="120%" height="120%">
-      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000000" flood-opacity="0.25" />
+    <filter id="shoeShadow" x="-15%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000000" flood-opacity="0.2" />
     </filter>
   </defs>
 
   <g id="shoes-sneakers-white" filter="url(#shoeShadow)">
-    <!-- Left Sneaker -->
-    <path d="M162 730 L154 756 C152 765 158 772 168 772 L196 772 C200 772 201 766 199 760 L196 730 Z" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
-    <!-- White Sole -->
-    <path d="M152 764 L152 774 C152 777 156 778 164 778 L198 778 C202 778 204 775 202 772 L200 764 Z" fill="#E2E8F0" stroke="#94A3B8" stroke-width="1" />
-    <!-- Laces / Tongue -->
-    <path d="M168 732 L188 732 L186 756 L166 756 Z" fill="#FFFFFF" />
-    <line x1="170" y1="738" x2="184" y2="738" stroke="#94A3B8" stroke-width="1.5" />
-    <line x1="168" y1="744" x2="186" y2="744" stroke="#94A3B8" stroke-width="1.5" />
-    <line x1="166" y1="750" x2="188" y2="750" stroke="#94A3B8" stroke-width="1.5" />
-    <!-- Heel Tab / Orange accent -->
-    <rect x="156" y="742" width="6" height="4" rx="1" fill="#EA580C" />
+    <!-- Left Court Sneaker (Covers 150..199, y:732..776) -->
+    <path d="M154 732 L151 756 C149 765, 154 772, 162 772 L194 772 C198 772, 199 766, 198 758 L192 732 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3" />
+    <path d="M150 765 L198 765 C199 771, 196 776, 190 776 L160 776 C153 776, 150 771, 150 765 Z" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1" />
+    <path d="M166 734 L184 734 L183 756 L164 756 Z" fill="#F8FAFC" />
+    <line x1="168" y1="740" x2="181" y2="740" stroke="#94A3B8" stroke-width="1.4" stroke-linecap="round" />
+    <line x1="167" y1="746" x2="182" y2="746" stroke="#94A3B8" stroke-width="1.4" stroke-linecap="round" />
+    <line x1="166" y1="752" x2="183" y2="752" stroke="#94A3B8" stroke-width="1.4" stroke-linecap="round" />
+    <rect x="155" y="744" width="6" height="4" rx="1" fill="#EA580C" />
 
-    <!-- Right Sneaker -->
-    <path d="M204 730 L201 760 C199 766 200 772 204 772 L232 772 C242 772 248 765 246 756 L238 730 Z" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
-    <!-- White Sole -->
-    <path d="M198 764 L196 772 C194 775 196 778 200 778 L234 778 C242 778 246 777 246 774 L246 764 Z" fill="#E2E8F0" stroke="#94A3B8" stroke-width="1" />
-    <!-- Laces / Tongue -->
-    <path d="M214 732 L234 732 L236 756 L216 756 Z" fill="#FFFFFF" />
-    <line x1="216" y1="738" x2="230" y2="738" stroke="#94A3B8" stroke-width="1.5" />
-    <line x1="214" y1="744" x2="232" y2="744" stroke="#94A3B8" stroke-width="1.5" />
-    <line x1="212" y1="750" x2="234" y2="750" stroke="#94A3B8" stroke-width="1.5" />
-    <!-- Heel Tab / Orange accent -->
-    <rect x="238" y="742" width="6" height="4" rx="1" fill="#EA580C" />
+    <!-- Right Court Sneaker (Covers 201..250, y:732..776) -->
+    <path d="M208 732 L202 758 C201 766, 202 772, 206 772 L238 772 C246 772, 251 765, 249 756 L246 732 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3" />
+    <path d="M202 765 L250 765 C250 771, 247 776, 240 776 L210 776 C204 776, 201 771, 202 765 Z" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1" />
+    <path d="M216 734 L234 734 L236 756 L217 756 Z" fill="#F8FAFC" />
+    <line x1="219" y1="740" x2="232" y2="740" stroke="#94A3B8" stroke-width="1.4" stroke-linecap="round" />
+    <line x1="218" y1="746" x2="233" y2="746" stroke="#94A3B8" stroke-width="1.4" stroke-linecap="round" />
+    <line x1="217" y1="752" x2="234" y2="752" stroke="#94A3B8" stroke-width="1.4" stroke-linecap="round" />
+    <rect x="239" y="744" width="6" height="4" rx="1" fill="#EA580C" />
   </g>
 </svg>

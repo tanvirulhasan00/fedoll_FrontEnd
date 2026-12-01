@@ -1,125 +1,114 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="100%" height="100%" fill="none" className="select-none">
   <defs>
-    <!-- Hoodie Soft Fabric Drop Shadow -->
     <filter id="animeHoodieShadow" x="-15%" y="-10%" width="130%" height="120%">
-      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000000" flood-opacity="0.28" />
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#1C1917" flood-opacity="0.22" />
     </filter>
-    <!-- Soft fleece fabric gradient -->
-    <linearGradient id="creamFleece" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FDFBF7" />
-      <stop offset="40%" stop-color="#F5EFEB" />
-      <stop offset="100%" stop-color="#EBE2D8" />
+    <linearGradient id="creamFleeceBody" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#FAF7F2" />
+      <stop offset="50%" stop-color="#F2EAE0" />
+      <stop offset="100%" stop-color="#E4D9CB" />
     </linearGradient>
-    <linearGradient id="sleeveFleece" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#F5EFEB" />
-      <stop offset="100%" stop-color="#DFD5C8" />
+    <linearGradient id="creamSleeve" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#DFD3C3" />
+      <stop offset="45%" stop-color="#F3ECE2" />
+      <stop offset="100%" stop-color="#DDD0BF" />
     </linearGradient>
-    <linearGradient id="innerHoodFleece" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#D9CDBD" />
-      <stop offset="100%" stop-color="#CBBCA9" />
+    <linearGradient id="creamHoodBack" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#CFC2B0" />
+      <stop offset="100%" stop-color="#B9AA95" />
     </linearGradient>
     <linearGradient id="animeGraphicGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#18181B" />
-      <stop offset="50%" stop-color="#27272A" />
       <stop offset="100%" stop-color="#09090B" />
     </linearGradient>
-    <linearGradient id="redAccentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#DC2626" />
-      <stop offset="100%" stop-color="#991B1B" />
-    </linearGradient>
+    <clipPath id="animeArtClip">
+      <rect x="0" y="0" width="76" height="86" rx="5" />
+    </clipPath>
   </defs>
 
   <g id="clothing-anime-hoodie-beige" filter="url(#animeHoodieShadow)">
-    <!-- 1. Deep Layer: Inner Hood Structure Resting Around Neckline -->
-    <path d="M162 165 C172 138 228 138 238 165 C254 182 258 205 242 215 L230 192 C222 186 178 186 170 192 L158 215 C142 205 146 182 162 165 Z" fill="url(#innerHoodFleece)" stroke="#B8A793" stroke-width="1.2" />
+    <!-- Back Hood Collar Cushion (tucks neatly behind jawline y:146..176) -->
+    <path d="M168 164 C174 146, 226 146, 232 164 C240 172, 238 184, 228 188 L172 188 C162 184, 160 172, 168 164 Z" fill="url(#creamHoodBack)" stroke="#BFB09B" stroke-width="1" />
 
-    <!-- 2. Outer Hood Fold Rolled Around Collar -->
-    <path d="M168 185 C178 174 222 174 232 185 C242 195 240 212 230 216 C220 205 180 205 170 216 C160 212 158 195 168 185 Z" fill="url(#creamFleece)" stroke="#CBBCA9" stroke-width="1.2" />
+    <!-- Continuous Single-Piece Hoodie Silhouette (Smooth Anatomical Shoulder-to-Sleeve Drape) -->
+    <path d="M174 172
+             C150 175, 125 182, 113 200
+             C104 220, 99 265, 97 314
+             C96 340, 97 360, 99 374
+             L124 374
+             C126 355, 128 328, 132 292
+             C136 266, 141 248, 147 238
+             L146 420
+             C146 425, 152 428, 160 428
+             L240 428
+             C248 428, 254 425, 254 420
+             L253 238
+             C259 248, 264 266, 268 292
+             C272 328, 274 355, 276 374
+             L301 374
+             C303 360, 304 340, 303 314
+             C301 265, 296 220, 287 200
+             C275 182, 250 175, 226 172
+             C214 185, 186 185, 174 172 Z"
+          fill="url(#creamFleeceBody)" stroke="#CBBCA8" stroke-width="1.2" />
 
-    <!-- 3. Left Sleeve (Draping down model's left arm) -->
-    <path d="M125 190 L95 255 L90 350 C88 365 95 378 106 378 L124 378 C131 378 133 368 131 356 L138 276 L144 215 Z" fill="url(#sleeveFleece)" stroke="#CBBCA9" stroke-width="1.2" />
-    <!-- Left Sleeve Kanji Calligraphy Print -->
-    <g transform="translate(102, 260) rotate(88) scale(0.65)" opacity="0.85">
-      <text x="0" y="0" font-family="'Noto Sans JP', 'Hiragino Kaku Gothic Pro', sans-serif" font-weight="900" font-size="16" fill="#18181B" letter-spacing="4">
-        東京喰種・トーキョー
-      </text>
-    </g>
-    <!-- Left Ribbed Cuff -->
-    <path d="M92 358 L126 358 L124 378 L90 378 Z" fill="#D9CDBD" stroke="#B8A793" stroke-width="1" />
-    <line x1="100" y1="358" x2="100" y2="378" stroke="#CBBCA9" stroke-width="1" />
-    <line x1="108" y1="358" x2="108" y2="378" stroke="#CBBCA9" stroke-width="1" />
-    <line x1="116" y1="358" x2="116" y2="378" stroke="#CBBCA9" stroke-width="1" />
+    <!-- Sleeve Shading & Armhole Seam Suggestion -->
+    <path d="M148 192 C145 210, 145 225, 147 238" stroke="#D8CBB9" stroke-width="1.2" stroke-linecap="round" opacity="0.8" />
+    <path d="M252 192 C255 210, 255 225, 253 238" stroke="#D8CBB9" stroke-width="1.2" stroke-linecap="round" opacity="0.8" />
+    <path d="M107 240 C104 280, 103 320, 105 352" stroke="#D6C7B4" stroke-width="1.5" stroke-linecap="round" opacity="0.65" />
+    <path d="M293 240 C296 280, 297 320, 295 352" stroke="#D6C7B4" stroke-width="1.5" stroke-linecap="round" opacity="0.65" />
 
-    <!-- 4. Right Sleeve (Draping down model's right arm) -->
-    <path d="M275 190 L305 255 L310 350 C312 365 305 378 294 378 L276 378 C269 378 267 368 269 356 L262 276 L256 215 Z" fill="url(#sleeveFleece)" stroke="#CBBCA9" stroke-width="1.2" />
-    <!-- Right Sleeve Kanji Calligraphy Print -->
-    <g transform="translate(296, 335) rotate(-92) scale(0.65)" opacity="0.85">
-      <text x="0" y="0" font-family="'Noto Sans JP', 'Hiragino Kaku Gothic Pro', sans-serif" font-weight="900" font-size="16" fill="#18181B" letter-spacing="4">
-        KEN KANEKI・覺醒
-      </text>
-    </g>
-    <!-- Right Ribbed Cuff -->
-    <path d="M274 358 L308 358 L310 378 L276 378 Z" fill="#D9CDBD" stroke="#B8A793" stroke-width="1" />
-    <line x1="284" y1="358" x2="284" y2="378" stroke="#CBBCA9" stroke-width="1" />
-    <line x1="292" y1="358" x2="292" y2="378" stroke="#CBBCA9" stroke-width="1" />
-    <line x1="300" y1="358" x2="300" y2="378" stroke="#CBBCA9" stroke-width="1" />
+    <!-- Rolled Front Hood Neckline -->
+    <path d="M168 172 C178 164, 222 164, 232 172 C238 182, 233 196, 222 199 C208 190, 192 190, 178 199 C167 196, 162 182, 168 172 Z" fill="url(#creamFleeceBody)" stroke="#CBBCA8" stroke-width="1.1" />
 
-    <!-- 5. Main Torso Body -->
-    <path d="M142 208 L180 196 C192 194 208 194 220 196 L258 208 L256 414 C256 422 249 428 240 428 L160 428 C151 428 144 422 144 414 Z" fill="url(#creamFleece)" stroke="#CBBCA9" stroke-width="1.2" />
+    <!-- Ribbed Wrist Cuffs -->
+    <path d="M98 358 L125 358 L124 374 L99 374 Z" fill="#DFD3C2" stroke="#C0B09B" stroke-width="1" />
+    <path d="M275 358 L302 358 L301 374 L276 374 Z" fill="#DFD3C2" stroke="#C0B09B" stroke-width="1" />
 
-    <!-- Natural Crease & Seam Contours -->
-    <path d="M148 245 C158 280 156 320 152 350" stroke="#DFD5C8" stroke-width="1.5" stroke-linecap="round" fill="none" opacity="0.7" />
-    <path d="M252 245 C242 280 244 320 248 350" stroke="#DFD5C8" stroke-width="1.5" stroke-linecap="round" fill="none" opacity="0.7" />
+    <!-- Sleeve Typography (Cleanly Fitted Inside Sleeves) -->
+    <text x="112" y="294" transform="rotate(89 112 294)" font-family="sans-serif" font-weight="800" font-size="8" fill="#18181B" text-anchor="middle" letter-spacing="1.8" opacity="0.82">
+      東京喰種
+    </text>
+    <text x="288" y="294" transform="rotate(-89 288 294)" font-family="sans-serif" font-weight="800" font-size="7.2" fill="#18181B" text-anchor="middle" letter-spacing="1.4" opacity="0.82">
+      KEN KANEKI
+    </text>
 
-    <!-- 6. Anime Chest Graphic (Tokyo Ghoul Kaneki Mask Artwork Print) -->
-    <g id="anime-chest-art" transform="translate(162, 230)">
-      <!-- Graphic Frame / Box Art -->
-      <rect x="0" y="0" width="76" height="88" rx="6" fill="url(#animeGraphicGrad)" stroke="#18181B" stroke-width="1.2" />
-      
-      <!-- Red Japanese Spider Lily & Ghoul Eye Glow Background Accent -->
-      <circle cx="50" cy="38" r="14" fill="url(#redAccentGrad)" opacity="0.85" />
-      <ellipse cx="50" cy="38" rx="7" ry="3" fill="#FFFFFF" opacity="0.9" />
-      <circle cx="50" cy="38" r="2.2" fill="#000000" />
-      
-      <!-- Anime Mask Silhouette Details -->
-      <!-- Teeth / Zipper Mask -->
-      <path d="M18 48 C24 44 52 44 58 48 C55 58 21 58 18 48 Z" fill="#E4E4E7" stroke="#18181B" stroke-width="0.8" />
-      <line x1="24" y1="46" x2="24" y2="56" stroke="#18181B" stroke-width="1" />
-      <line x1="30" y1="45" x2="30" y2="57" stroke="#18181B" stroke-width="1" />
-      <line x1="38" y1="45" x2="38" y2="57" stroke="#18181B" stroke-width="1.2" />
-      <line x1="46" y1="45" x2="46" y2="57" stroke="#18181B" stroke-width="1" />
-      <line x1="52" y1="46" x2="52" y2="56" stroke="#18181B" stroke-width="1" />
-      
-      <!-- Eyepatch Mask Strap & Hair Spikes -->
-      <path d="M14 30 L28 42 L24 45 L10 33 Z" fill="#18181B" />
-      <path d="M22 18 L30 32 L36 22 L44 32 L52 19 L56 34 L64 24" stroke="#FAFAFA" stroke-width="1.6" stroke-linecap="round" fill="none" />
-
-      <!-- Japanese Tokyo Ghoul Title Text Bar -->
-      <rect x="0" y="70" width="76" height="18" rx="3" fill="#DC2626" />
-      <text x="38" y="83" font-family="'Noto Sans JP', sans-serif" font-weight="900" font-size="8.5" fill="#FFFFFF" text-anchor="middle" letter-spacing="1">
-        東京喰種 TOKYO GHOUL
+    <!-- Chest Artwork (Strictly Clipped Inside Box) -->
+    <g id="anime-chest-art" transform="translate(162, 218)" clip-path="url(#animeArtClip)">
+      <rect x="0" y="0" width="76" height="86" rx="5" fill="url(#animeGraphicGrad)" />
+      <circle cx="49" cy="34" r="14" fill="#DC2626" opacity="0.85" />
+      <ellipse cx="49" cy="34" rx="7" ry="2.8" fill="#FFFFFF" opacity="0.92" />
+      <circle cx="49" cy="34" r="2.2" fill="#000000" />
+      <path d="M18 45 C24 41, 52 41, 58 45 C55 55, 21 55, 18 45 Z" fill="#E4E4E7" stroke="#18181B" stroke-width="0.8" />
+      <line x1="25" y1="43" x2="25" y2="53" stroke="#18181B" stroke-width="1" />
+      <line x1="32" y1="42" x2="32" y2="54" stroke="#18181B" stroke-width="1" />
+      <line x1="38" y1="42" x2="38" y2="54" stroke="#18181B" stroke-width="1.1" />
+      <line x1="45" y1="42" x2="45" y2="54" stroke="#18181B" stroke-width="1" />
+      <line x1="51" y1="43" x2="51" y2="53" stroke="#18181B" stroke-width="1" />
+      <path d="M22 17 L30 30 L36 20 L44 30 L52 18 L56 31 L63 22" stroke="#FAFAFA" stroke-width="1.5" stroke-linecap="round" />
+      <rect x="4" y="67" width="68" height="15" rx="3" fill="#DC2626" />
+      <text x="38" y="77.5" font-family="sans-serif" font-weight="900" font-size="6.8" fill="#FFFFFF" text-anchor="middle" letter-spacing="0.6">
+        TOKYO GHOUL
       </text>
     </g>
 
-    <!-- 7. Kangaroo Front Pouch -->
-    <path d="M164 336 L236 336 L246 398 L154 398 Z" fill="url(#sleeveFleece)" stroke="#CBBCA9" stroke-width="1.4" />
-    <!-- Pocket Pocket Welts & Stitching -->
-    <line x1="164" y1="336" x2="154" y2="398" stroke="#B8A793" stroke-width="2" stroke-linecap="round" />
-    <line x1="236" y1="336" x2="246" y2="398" stroke="#B8A793" stroke-width="2" stroke-linecap="round" />
+    <!-- Kangaroo Pocket -->
+    <path d="M164 328 L236 328 L245 392 L155 392 Z" fill="url(#creamSleeve)" stroke="#CBBCA8" stroke-width="1.2" />
+    <line x1="164" y1="328" x2="155" y2="392" stroke="#B9A994" stroke-width="1.6" stroke-linecap="round" />
+    <line x1="236" y1="328" x2="245" y2="392" stroke="#B9A994" stroke-width="1.6" stroke-linecap="round" />
 
-    <!-- 8. Braided Drawstrings & Metal Aglets -->
-    <path d="M186 200 L183 252 L185 264" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
-    <rect x="183.5" y="264" width="3" height="7" rx="1" fill="#71717A" stroke="#3F3F46" stroke-width="0.5" />
-    <path d="M214 200 L217 252 L215 264" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
-    <rect x="213.5" y="264" width="3" height="7" rx="1" fill="#71717A" stroke="#3F3F46" stroke-width="0.5" />
+    <!-- Drawstrings -->
+    <path d="M188 188 L185 232 L187 242" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" />
+    <rect x="185.5" y="242" width="3" height="6" rx="1" fill="#71717A" />
+    <path d="M212 188 L215 232 L213 242" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" />
+    <rect x="211.5" y="242" width="3" height="6" rx="1" fill="#71717A" />
 
-    <!-- 9. Ribbed Bottom Hem Waistband -->
-    <rect x="144" y="412" width="112" height="20" rx="3" fill="#D9CDBD" stroke="#B8A793" stroke-width="1" />
-    <line x1="160" y1="412" x2="160" y2="432" stroke="#CBBCA9" stroke-width="1" />
-    <line x1="175" y1="412" x2="175" y2="432" stroke="#CBBCA9" stroke-width="1" />
-    <line x1="190" y1="412" x2="190" y2="432" stroke="#CBBCA9" stroke-width="1" />
-    <line x1="205" y1="412" x2="205" y2="432" stroke="#CBBCA9" stroke-width="1" />
-    <line x1="220" y1="412" x2="220" y2="432" stroke="#CBBCA9" stroke-width="1" />
-    <line x1="235" y1="412" x2="235" y2="432" stroke="#CBBCA9" stroke-width="1" />
+    <!-- Ribbed Hem -->
+    <rect x="146" y="408" width="108" height="20" rx="4" fill="#DFD3C2" stroke="#C0B09B" stroke-width="1" />
+    <line x1="166" y1="408" x2="166" y2="428" stroke="#CBBCA8" stroke-width="1" />
+    <line x1="184" y1="408" x2="184" y2="428" stroke="#CBBCA8" stroke-width="1" />
+    <line x1="200" y1="408" x2="200" y2="428" stroke="#CBBCA8" stroke-width="1" />
+    <line x1="216" y1="408" x2="216" y2="428" stroke="#CBBCA8" stroke-width="1" />
+    <line x1="234" y1="408" x2="234" y2="428" stroke="#CBBCA8" stroke-width="1" />
   </g>
 </svg>

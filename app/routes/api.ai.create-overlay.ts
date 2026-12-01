@@ -48,10 +48,25 @@ export async function action({ request }: ActionFunctionArgs) {
           { status: 400 }
         );
       }
-      const contentType = response.headers.get("content-type") || "image/jpeg";
-      mimeType = contentType.split(";")[0].trim();
+      const rawContentType = response.headers.get("content-type") || "image/jpeg";
+      let detectedMime = rawContentType.split(";")[0].trim().toLowerCase();
       const arrayBuffer = await response.arrayBuffer();
-      imageBase64 = Buffer.from(arrayBuffer).toString("base64");
+      const buf = Buffer.from(arrayBuffer);
+      // Detect real image MIME from magic bytes if CDN returns octet-stream or non-standard header
+      if (buf.length >= 4) {
+        if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+          detectedMime = "image/png";
+        } else if (buf[0] === 0xff && buf[1] === 0xd8) {
+          detectedMime = "image/jpeg";
+        } else if (buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") {
+          detectedMime = "image/webp";
+        }
+      }
+      if (!["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"].includes(detectedMime)) {
+        detectedMime = "image/jpeg";
+      }
+      mimeType = detectedMime;
+      imageBase64 = buf.toString("base64");
     }
 
     // Call Gemini to analyze the product and determine optimal 2D trial room placement

@@ -1,29 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="100%" height="100%" fill="none" className="select-none">
   <defs>
-    <filter id="leatherShoeShadow" x="-10%" y="-10%" width="120%" height="120%">
-      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000000" flood-opacity="0.3" />
+    <filter id="leatherShoeShadow" x="-15%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000000" flood-opacity="0.25" />
     </filter>
+    <linearGradient id="leatherGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6B2D0E" />
+      <stop offset="55%" stop-color="#4A1D06" />
+      <stop offset="100%" stop-color="#2D1002" />
+    </linearGradient>
   </defs>
 
   <g id="shoes-leather-oxford" filter="url(#leatherShoeShadow)">
     <!-- Left Leather Oxford -->
-    <path d="M162 730 L152 756 C150 766 156 773 166 773 L197 773 C201 773 202 767 200 760 L196 730 Z" fill="#451a03" stroke="#291002" stroke-width="1.5" />
-    <!-- Welt & Heel -->
-    <path d="M150 766 L150 774 C150 777 154 778 162 778 L198 778 C202 778 203 775 201 771 L200 766 Z" fill="#1c0a00" stroke="#000000" stroke-width="1" />
-    <!-- Brogue Wingtip Perforations hint -->
-    <path d="M160 758 Q174 764 190 758" stroke="#78350f" stroke-width="1.2" stroke-dasharray="2 2" fill="none" />
-    <!-- Laces -->
-    <line x1="172" y1="738" x2="186" y2="738" stroke="#1c0a00" stroke-width="1.5" />
-    <line x1="170" y1="744" x2="188" y2="744" stroke="#1c0a00" stroke-width="1.5" />
+    <path d="M154 732 L150 756 C149 765, 154 772, 162 772 L194 772 C198 772, 199 766, 198 758 L192 732 Z" fill="url(#leatherGrad)" stroke="#291002" stroke-width="1.2" />
+    <path d="M150 766 L198 766 C199 771, 196 776, 190 776 L160 776 C153 776, 150 771, 150 766 Z" fill="#1C0A00" stroke="#000000" stroke-width="0.9" />
+    <path d="M158 757 Q174 763, 190 757" stroke="#92400E" stroke-width="1.2" stroke-dasharray="2 2" />
+    <line x1="168" y1="740" x2="182" y2="740" stroke="#1C0A00" stroke-width="1.5" stroke-linecap="round" />
+    <line x1="167" y1="746" x2="183" y2="746" stroke="#1C0A00" stroke-width="1.5" stroke-linecap="round" />
 
     <!-- Right Leather Oxford -->
-    <path d="M204 730 L200 760 C198 767 199 773 203 773 L234 773 C244 773 250 766 248 756 L238 730 Z" fill="#451a03" stroke="#291002" stroke-width="1.5" />
-    <!-- Welt & Heel -->
-    <path d="M198 766 L197 771 C195 775 196 778 200 778 L236 778 C244 778 248 777 248 774 L248 766 Z" fill="#1c0a00" stroke="#000000" stroke-width="1" />
-    <!-- Brogue Wingtip Perforations hint -->
-    <path d="M210 758 Q226 764 240 758" stroke="#78350f" stroke-width="1.2" stroke-dasharray="2 2" fill="none" />
-    <!-- Laces -->
-    <line x1="214" y1="738" x2="228" y2="738" stroke="#1c0a00" stroke-width="1.5" />
-    <line x1="212" y1="744" x2="230" y2="744" stroke="#1c0a00" stroke-width="1.5" />
+    <path d="M208 732 L202 758 C201 766, 202 772, 206 772 L238 772 C246 772, 251 765, 250 756 L246 732 Z" fill="url(#leatherGrad)" stroke="#291002" stroke-width="1.2" />
+    <path d="M202 766 L250 766 C250 771, 247 776, 240 776 L210 776 C204 776, 201 771, 202 766 Z" fill="#1C0A00" stroke="#000000" stroke-width="0.9" />
+    <path d="M210 757 Q226 763, 242 757" stroke="#92400E" stroke-width="1.2" stroke-dasharray="2 2" />
+    <line x1="218" y1="740" x2="232" y2="740" stroke="#1C0A00" stroke-width="1.5" stroke-linecap="round" />
+    <line x1="217" y1="746" x2="233" y2="746" stroke="#1C0A00" stroke-width="1.5" stroke-linecap="round" />
   </g>
 </svg>

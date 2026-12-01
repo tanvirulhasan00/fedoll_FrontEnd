@@ -1,75 +1,97 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" width="100%" height="100%" fill="none" className="select-none">
   <defs>
-    <linearGradient id="childSkinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#EFE3D8" />
-      <stop offset="50%" stop-color="#E2D2C4" />
-      <stop offset="100%" stop-color="#D4C0B0" />
+    <linearGradient id="cSkinMain" x1="25%" y1="0%" x2="75%" y2="100%">
+      <stop offset="0%" stop-color="#F0DAC9" />
+      <stop offset="50%" stop-color="#E4C6B2" />
+      <stop offset="100%" stop-color="#D2AD96" />
     </linearGradient>
-    <linearGradient id="childHairGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#3B2A22" />
-      <stop offset="100%" stop-color="#1F1511" />
+    <radialGradient id="cFaceLight" cx="46%" cy="38%" r="55%">
+      <stop offset="0%" stop-color="#F7E4D6" />
+      <stop offset="65%" stop-color="#E6C9B6" />
+      <stop offset="100%" stop-color="#CFA991" />
+    </radialGradient>
+    <linearGradient id="cNeckShade" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#C69D84" />
+      <stop offset="55%" stop-color="#E1C2AE" />
+      <stop offset="100%" stop-color="#EAD0BE" />
     </linearGradient>
-    <linearGradient id="childBaseTop" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#334155" />
-      <stop offset="100%" stop-color="#1E293B" />
+    <linearGradient id="cTorsoShade" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#D1AB94" />
+      <stop offset="25%" stop-color="#ECCFC0" />
+      <stop offset="50%" stop-color="#F3DDD0" />
+      <stop offset="75%" stop-color="#E8CBB9" />
+      <stop offset="100%" stop-color="#CCA48C" />
     </linearGradient>
-    <linearGradient id="childJeansGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1E293B" />
-      <stop offset="50%" stop-color="#0F172A" />
-      <stop offset="100%" stop-color="#090D16" />
+    <linearGradient id="cHairGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#36261E" />
+      <stop offset="100%" stop-color="#1E1410" />
     </linearGradient>
-    <linearGradient id="childSneakerGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="70%" stop-color="#E2E8F0" />
-      <stop offset="100%" stop-color="#CBD5E1" />
+    <linearGradient id="cJeansGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1A263C" />
+      <stop offset="40%" stop-color="#293B5C" />
+      <stop offset="100%" stop-color="#141E30" />
     </linearGradient>
-    <filter id="childShadow" x="-15%" y="-10%" width="130%" height="120%">
-      <feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#000000" flood-opacity="0.3" />
+    <linearGradient id="cBaseShoeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC" />
+      <stop offset="100%" stop-color="#E2E8F0" />
+    </linearGradient>
+    <filter id="cStudioShadow" x="-15%" y="-8%" width="130%" height="118%">
+      <feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#1C1917" flood-opacity="0.15" />
     </filter>
   </defs>
 
-  <ellipse cx="200" cy="775" rx="85" ry="14" fill="#000000" fill-opacity="0.4" />
-  <ellipse cx="200" cy="775" rx="55" ry="8" fill="#000000" fill-opacity="0.6" />
+  <!-- Studio Floor Shadow -->
+  <ellipse cx="200" cy="776" rx="80" ry="11" fill="#000000" fill-opacity="0.16" />
 
-  <g id="child-human-model" filter="url(#childShadow)">
-    <!-- Base Lower Body: Youth Denim Jeans -->
-    <path d="M156 400 L150 530 C146 575 152 640 156 735 L190 735 C192 640 194 575 196 530 L198 435 Z" fill="url(#childJeansGrad)" />
-    <path d="M202 435 L204 530 C206 575 208 640 210 735 L244 735 C248 640 254 575 250 530 L244 400 Z" fill="url(#childJeansGrad)" />
-    <path d="M152 400 C175 404 225 404 248 400 L246 438 C230 448 215 456 200 458 C185 456 170 448 154 438 Z" fill="url(#childJeansGrad)" />
+  <g id="child-studio-model" filter="url(#cStudioShadow)">
+    <!-- ARMS & HANDS -->
+    <path d="M174 202 C148 206, 130 216, 124 233 C119 258, 116 294, 114 330 C112 356, 112 384, 115 404 C113 414, 113 426, 116 436 C118 441, 122 442, 124 437 L126 426 C127 434, 130 438, 132 434 C133 428, 133 415, 132 407 C134 410, 137 410, 137 404 C137 397, 133 388, 130 381 C131 354, 134 322, 138 292 C142 266, 149 245, 156 232 Z" fill="url(#cSkinMain)" />
+    <path d="M226 202 C252 206, 270 216, 276 233 C281 258, 284 294, 286 330 C288 356, 288 384, 285 404 C287 414, 287 426, 284 436 C282 441, 278 442, 276 437 L274 426 C273 434, 270 438, 268 434 C267 428, 267 415, 268 407 C266 410, 263 410, 263 404 C263 397, 267 388, 270 381 C269 354, 266 322, 262 292 C258 266, 251 245, 244 232 Z" fill="url(#cSkinMain)" />
 
-    <!-- Base Sneakers -->
-    <g id="child-left-foot">
-      <path d="M153 735 L150 752 C149 758 152 765 158 767 L192 767 C196 767 197 763 196 758 L194 735 Z" fill="url(#childSneakerGrad)" />
-      <path d="M149 762 L149 768 C149 771 153 773 158 773 L194 773 C198 773 199 770 198 766 L197 762 Z" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
-    </g>
-    <g id="child-right-foot">
-      <path d="M206 735 L204 758 C203 763 204 767 208 767 L242 767 C248 765 251 758 250 752 L247 735 Z" fill="url(#childSneakerGrad)" />
-      <path d="M203 762 L204 766 C203 770 205 773 208 773 L244 773 C249 773 252 771 252 768 L252 762 Z" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
-    </g>
+    <!-- LOWER BODY: Youth Slim Denim -->
+    <path d="M158 408 L153 496 C149 544, 154 622, 158 734 L191 734 C193 632, 195 554, 198 486 L199 440 Z" fill="url(#cJeansGrad)" />
+    <path d="M201 440 L202 486 C205 554, 207 632, 209 734 L242 734 C246 622, 251 544, 247 496 L242 408 Z" fill="url(#cJeansGrad)" />
+    <path d="M156 406 C176 410, 224 410, 244 406 L245 442 C229 452, 214 458, 200 460 C186 458, 171 452, 155 442 Z" fill="url(#cJeansGrad)" />
+    <path d="M156 406 C176 410, 224 410, 244 406 L245 418 C224 422, 176 422, 155 418 Z" fill="#131C2E" stroke="#334155" stroke-width="0.9" />
 
-    <!-- Arms & Hands -->
-    <path d="M118 220 L110 320 C106 350 110 385 114 420 C116 426 120 430 126 430 C130 430 132 425 131 418 L127 360 L134 235 Z" fill="url(#childSkinGrad)" />
-    <path d="M282 220 L290 320 C294 350 290 385 286 420 C284 426 280 430 274 430 C270 430 268 425 269 418 L273 360 L266 235 Z" fill="url(#childSkinGrad)" />
+    <!-- BASE STUDIO FOOTWEAR -->
+    <path d="M158 734 L154 755 C153 763, 157 770, 165 771 L193 771 C197 771, 198 766, 197 758 L191 734 Z" fill="url(#cBaseShoeGrad)" stroke="#CBD5E1" stroke-width="1" />
+    <path d="M153 765 L197 765 C198 770, 196 774, 191 774 L163 774 C156 774, 153 770, 153 765 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9" />
 
-    <!-- Base Casual Tee -->
-    <g id="child-base-tee">
-      <path d="M178 195 L124 216 C120 218 118 224 120 234 L132 285 C134 290 140 292 144 288 L150 260 L152 400 C152 402 154 403 156 403 L244 403 C246 403 248 402 248 400 L250 260 L256 288 C260 292 266 290 268 285 L280 234 C282 224 280 218 276 216 L222 195 Z" fill="url(#childBaseTop)" />
-      <path d="M178 195 C186 205 214 205 222 195 Z" fill="#1E293B" stroke="#475569" stroke-width="1.2" />
-    </g>
+    <path d="M209 734 L203 758 C202 766, 203 771, 207 771 L235 771 C243 770, 247 763, 246 755 L242 734 Z" fill="url(#cBaseShoeGrad)" stroke="#CBD5E1" stroke-width="1" />
+    <path d="M203 765 L247 765 C247 770, 244 774, 237 774 L209 774 C204 774, 202 770, 203 765 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9" />
 
-    <!-- Neck -->
-    <path d="M184 150 L184 195 C190 198 210 198 216 195 L216 150 Z" fill="url(#childSkinGrad)" />
+    <!-- CLEAN ANATOMICAL TORSO (No chunky singlet straps) -->
+    <path d="M178 198 C158 203, 144 211, 144 229 L154 285 L156 408 C176 411, 224 411, 244 408 L246 285 L256 229 C256 211, 242 203, 222 198 Z" fill="url(#cTorsoShade)" />
+    <path d="M156 398 C176 401, 224 401, 244 398 L244 408 C222 411, 178 411, 156 408 Z" fill="#1F2937" opacity="0.82" />
 
-    <!-- Head & Cheerful Hair -->
-    <path d="M166 96 C166 56 234 56 234 96 C234 132 222 154 200 154 C178 154 166 132 166 96 Z" fill="url(#childSkinGrad)" />
-    <path d="M164 90 C165 52 235 50 236 90 C234 76 222 60 200 60 C178 60 166 76 164 90 Z" fill="url(#childHairGrad)" />
+    <!-- NECK -->
+    <path d="M184 156 L183 198 C190 206, 210 206, 217 198 L216 156 Z" fill="url(#cNeckShade)" />
 
-    <!-- Eyes & Smile -->
-    <ellipse cx="186" cy="104" rx="4" ry="2" fill="#2E241E" />
-    <ellipse cx="214" cy="104" rx="4" ry="2" fill="#2E241E" />
-    <path d="M182 99 Q187 97 192 99" stroke="#1F1511" stroke-width="1.5" stroke-linecap="round" />
-    <path d="M208 99 Q213 97 218 99" stroke="#1F1511" stroke-width="1.5" stroke-linecap="round" />
-    <path d="M200 102 L200 114 L203 116" stroke="#C4B0A0" stroke-width="1.2" stroke-linecap="round" fill="none" />
-    <path d="M192 128 Q200 134 208 128" stroke="#D16E65" stroke-width="2.5" stroke-linecap="round" />
+    <!-- HEAD & CHEERFUL FEATURES -->
+    <path d="M167 108 C161 107, 161 121, 167 124" fill="#D8B6A0" stroke="#BA937C" stroke-width="1" />
+    <path d="M233 108 C239 107, 239 121, 233 124" fill="#D8B6A0" stroke="#BA937C" stroke-width="1" />
+    <path d="M167 104 C167 68, 233 68, 233 104 C233 130, 223 148, 212 155 C205 160, 195 160, 188 155 C177 148, 167 130, 167 104 Z" fill="url(#cFaceLight)" />
+    <!-- Youth Hair -->
+    <path d="M165 103 C164 73, 178 60, 200 60 C222 60, 236 73, 235 103 C232 90, 223 80, 212 78 C200 76, 186 78, 175 82 C170 85, 167 93, 165 103 Z" fill="url(#cHairGrad)" />
+
+    <!-- Eyes -->
+    <ellipse cx="187" cy="112" rx="5.2" ry="3.2" fill="#FFFFFF" />
+    <circle cx="187" cy="112" r="2.4" fill="#2A1F1A" />
+    <circle cx="187.8" cy="111.2" r="0.8" fill="#FFFFFF" />
+    <path d="M181 109.5 Q187 106.5, 193 109.5" stroke="#1E1410" stroke-width="1.6" stroke-linecap="round" />
+
+    <ellipse cx="213" cy="112" rx="5.2" ry="3.2" fill="#FFFFFF" />
+    <circle cx="213" cy="112" r="2.4" fill="#2A1F1A" />
+    <circle cx="213.8" cy="111.2" r="0.8" fill="#FFFFFF" />
+    <path d="M207 109.5 Q213 106.5, 219 109.5" stroke="#1E1410" stroke-width="1.6" stroke-linecap="round" />
+
+    <!-- Brows, Cheek Glow & Smile -->
+    <path d="M180 104 Q187 101.5, 194 104" stroke="#2D1F18" stroke-width="1.6" stroke-linecap="round" />
+    <path d="M206 104 Q213 101.5, 220 104" stroke="#2D1F18" stroke-width="1.6" stroke-linecap="round" />
+    <ellipse cx="179" cy="124" rx="6" ry="3" fill="#E3978C" opacity="0.24" />
+    <ellipse cx="221" cy="124" rx="6" ry="3" fill="#E3978C" opacity="0.24" />
+    <path d="M197 122 Q200 124.5, 203 122" stroke="#BC9078" stroke-width="1.2" stroke-linecap="round" />
+    <path d="M191 134 Q200 140.5, 209 134" stroke="#B66B60" stroke-width="2.1" stroke-linecap="round" />
   </g>
 </svg>
