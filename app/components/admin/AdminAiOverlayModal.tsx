@@ -65,6 +65,7 @@ export const AdminAiOverlayModal: React.FC<AdminAiOverlayModalProps> = ({
   const [tolerance, setTolerance] = useState<number>(32);
   const [previewAvatar, setPreviewAvatar] = useState<TryOnAvatarGender>("male");
   const [activeTab, setActiveTab] = useState<"mannequin" | "cutout">("mannequin");
+  const [showGuides, setShowGuides] = useState<boolean>(true);
 
   // Pick first available image on open and safely trim any existing 400x800 overlay margins
   useEffect(() => {
@@ -363,6 +364,18 @@ export const AdminAiOverlayModal: React.FC<AdminAiOverlayModalProps> = ({
                         className="w-full mt-1 px-3 py-1.5 rounded-xl border border-stone-200 dark:border-neutral-700 bg-stone-50 dark:bg-neutral-800 text-xs text-gray-900 dark:text-white outline-none focus:border-orange-500"
                       />
                     </div>
+
+                    {/* Photo Rules Quick Checklist */}
+                    <div className="mt-3 p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-900/50 text-[11px] text-amber-950 dark:text-amber-200 space-y-1">
+                      <p className="font-bold text-amber-900 dark:text-amber-300">
+                        Admin Photo Rules for Best 2D Model Fit:
+                      </p>
+                      <ul className="list-disc pl-4 space-y-0.5 text-[10.5px] leading-snug">
+                        <li>Use a straight front-facing <strong>ghost-mannequin / invisible-model</strong> shot (sleeves hanging down, no side twist).</li>
+                        <li>Use a <strong>solid white or plain light studio backdrop</strong> (or transparent PNG) — avoid brick walls, hangers, or watermarks.</li>
+                        <li>Upload <strong>1 single front view</strong> per slot (avoid front+back collages or props blocking collar/hem).</li>
+                      </ul>
+                    </div>
                   </div>
 
                   {/* Generate Button */}
@@ -537,30 +550,47 @@ export const AdminAiOverlayModal: React.FC<AdminAiOverlayModalProps> = ({
                       ))}
                     </div>
 
-                    {/* Cutout vs Mannequin Tab */}
-                    <div className="flex items-center gap-1 bg-stone-100 dark:bg-neutral-800 p-0.5 rounded-xl">
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab("mannequin")}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
-                          activeTab === "mannequin"
-                            ? "bg-white dark:bg-neutral-900 text-orange-600 shadow-xs"
-                            : "text-stone-500 hover:text-stone-800"
-                        }`}
-                      >
-                        Worn on Model
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab("cutout")}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
-                          activeTab === "cutout"
-                            ? "bg-white dark:bg-neutral-900 text-orange-600 shadow-xs"
-                            : "text-stone-500 hover:text-stone-800"
-                        }`}
-                      >
-                        Cutout PNG
-                      </button>
+                    {/* Cutout vs Mannequin Tab + Alignment Guides */}
+                    <div className="flex items-center gap-2">
+                      {activeTab === "mannequin" && (
+                        <button
+                          type="button"
+                          onClick={() => setShowGuides((g) => !g)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                            showGuides
+                              ? "border-orange-500/60 bg-orange-50 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300"
+                              : "border-stone-200 dark:border-neutral-700 text-stone-500 hover:text-stone-800"
+                          }`}
+                          title="Toggle collarbone, shoulder, and waist alignment guides"
+                        >
+                          {showGuides ? "Guides On" : "Guides Off"}
+                        </button>
+                      )}
+
+                      <div className="flex items-center gap-1 bg-stone-100 dark:bg-neutral-800 p-0.5 rounded-xl">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("mannequin")}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                            activeTab === "mannequin"
+                              ? "bg-white dark:bg-neutral-900 text-orange-600 shadow-xs"
+                              : "text-stone-500 hover:text-stone-800"
+                          }`}
+                        >
+                          Worn on Model
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("cutout")}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                            activeTab === "cutout"
+                              ? "bg-white dark:bg-neutral-900 text-orange-600 shadow-xs"
+                              : "text-stone-500 hover:text-stone-800"
+                          }`}
+                        >
+                          Cutout PNG
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -586,6 +616,41 @@ export const AdminAiOverlayModal: React.FC<AdminAiOverlayModalProps> = ({
                             alt="Garment on model"
                             className="absolute inset-0 w-full h-full object-contain pointer-events-none filter drop-shadow-lg z-20 transition-all duration-150"
                           />
+
+                          {/* Calibrated Model Fit Alignment Guides */}
+                          {showGuides && (
+                            <div className="absolute inset-0 pointer-events-none z-30">
+                              {/* Collarbone anchor line */}
+                              <div
+                                className="absolute inset-x-6 border-t border-dashed border-orange-400/70"
+                                style={{
+                                  top:
+                                    previewAvatar === "child"
+                                      ? "24.1%"
+                                      : previewAvatar === "female"
+                                      ? "21.6%"
+                                      : "21.1%",
+                                }}
+                              >
+                                <span className="absolute -top-3.5 right-0 text-[9px] font-mono font-bold text-orange-300 bg-black/70 px-1 rounded">
+                                  Collar
+                                </span>
+                              </div>
+                              {/* Waistband anchor line */}
+                              <div
+                                className="absolute inset-x-8 border-t border-dashed border-emerald-400/65"
+                                style={{
+                                  top: previewAvatar === "child" ? "51%" : "48.2%",
+                                }}
+                              >
+                                <span className="absolute -top-3.5 right-0 text-[9px] font-mono font-bold text-emerald-300 bg-black/70 px-1 rounded">
+                                  Waist
+                                </span>
+                              </div>
+                              {/* Center vertical spine axis */}
+                              <div className="absolute top-[16%] bottom-[8%] left-1/2 border-l border-dotted border-white/25" />
+                            </div>
+                          )}
                         </div>
                       ) : (
                         /* Isolated Transparent Cutout */

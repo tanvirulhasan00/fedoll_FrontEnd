@@ -30,6 +30,7 @@ import {
   ShieldCheckIcon,
   CheckIcon,
   EyeIcon,
+  InformationCircleIcon,
 } from "@heroicons/react/24/outline";
 import { StarIcon as StarSolidIcon } from "@heroicons/react/24/solid";
 import { toast } from "sonner";
@@ -1711,6 +1712,48 @@ export default function AdminProductFormPage() {
                     <p className="text-[11px] text-gray-400 mt-1">
                       Click &quot;Create 2D Overlay with AI&quot; to automatically isolate the garment, remove the background, and configure trial-room positioning from your product image.
                     </p>
+                  </div>
+
+                  {/* Admin Photo Rules & Standards Guide for 2D Model Fitting */}
+                  <div className="md:col-span-2 rounded-2xl border border-stone-200 dark:border-neutral-700/80 bg-stone-50/80 dark:bg-neutral-800/40 p-4 space-y-2.5 text-xs">
+                    <div className="flex items-center gap-2 font-bold text-gray-900 dark:text-white">
+                      <InformationCircleIcon className="size-4 text-orange-600 dark:text-orange-400 shrink-0" />
+                      <span>Admin Instructions: Product Image Rules to Fit the 2D Model Cleanly</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px] text-stone-600 dark:text-neutral-300 leading-relaxed">
+                      <div className="p-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-stone-200/70 dark:border-neutral-800">
+                        <p className="font-bold text-gray-900 dark:text-white mb-0.5">
+                          1. Pose &amp; Framing (Ghost Mannequin Best)
+                        </p>
+                        <p>
+                          Shoot straight front-facing with sleeves hanging naturally downward (~10°–20°), centered symmetrically so shoulders and sleeves align with the standing 2D model.
+                        </p>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-stone-200/70 dark:border-neutral-800">
+                        <p className="font-bold text-gray-900 dark:text-white mb-0.5">
+                          2. Clean Background (Solid White / PNG)
+                        </p>
+                        <p>
+                          Use transparent PNGs or pure solid white/light grey studio backgrounds. Avoid patterned brick/tile walls, wooden hangers, leaves, pebbles, or logos over the garment.
+                        </p>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-stone-200/70 dark:border-neutral-800">
+                        <p className="font-bold text-gray-900 dark:text-white mb-0.5">
+                          3. Isolate Single Item (No Collages / Faces)
+                        </p>
+                        <p>
+                          Do not upload side-by-side front+back collages or lifestyle waist-up shots. Keep ~8% clear margin above the collar and below the hem (`min 600×800px` portrait or `800×800px`).
+                        </p>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-stone-200/70 dark:border-neutral-800">
+                        <p className="font-bold text-gray-900 dark:text-white mb-0.5">
+                          4. Calibrate in Studio Overlay Modal
+                        </p>
+                        <p>
+                          After uploading product photos, click <strong>Create 2D Overlay with AI</strong>, verify Collar &amp; Waist guide lines on Male/Female/Child previews, fine-tune sliders if needed, and click Apply.
+                        </p>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Scale & Z-Index */}

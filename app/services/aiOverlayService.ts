@@ -545,6 +545,11 @@ export function removeBackgroundFromImageElement(
   const isWallNeutral =
     sortedClusters.length > 0 &&
     sortedClusters.filter((c) => c.chroma <= 22).length >= Math.ceil(sortedClusters.length * 0.6);
+  const neutralBorderLums = sortedClusters
+    .filter((c) => c.chroma <= 22)
+    .map((c) => (c.r + c.g + c.b) / 3);
+  const minWallLum =
+    neutralBorderLums.length > 0 ? Math.max(106, Math.min(...neutralBorderLums) - 24) : 112;
   const garmentIsChromatic = hasEstCore && coreChroma >= 24;
 
   const hueLumaDistToCluster = (
@@ -592,10 +597,46 @@ export function removeBackgroundFromImageElement(
   };
 
   const matchesWallLookahead = (x: number, y: number, fromX: number, fromY: number): boolean => {
-    // Allow bridging thin 1-3px dark neutral grout seams ONLY between two neutral wall stone tiles
+    // Allow bridging thin 1-3px dark neutral grout seams ONLY between two neutral wall stone tiles,
+    // NEVER across black prints touching chromatic garment fabric.
     const dx = Math.sign(x - fromX);
     const dy = Math.sign(y - fromY);
-    for (let step = 1; step <= 4; step++) {
+    const px = dy === 0 ? 0 : 1;
+    const py = dx === 0 ? 0 : 1;
+
+    // Guard perpendicular neighborhood so black ink prints near hem/sleeves are never bridged
+    for (let lat = -3; lat <= 3; lat++) {
+      if (lat === 0) continue;
+      const lx = x + px * lat;
+      const ly = y + py * lat;
+      if (lx >= 0 && lx < width && ly >= 0 && ly < height) {
+        const lIdx = (ly * width + lx) * 4;
+        if (data[lIdx + 3] > 32 && getChroma(data[lIdx], data[lIdx + 1], data[lIdx + 2]) > 24) {
+          return false;
+        }
+      }
+    }
+
+    // Require confirmed bright neutral wall BOTH behind and ahead of the thin 1-3px grout line
+    let hasWallBehind = false;
+    const bx = x - dx * 2;
+    const by = y - dy * 2;
+    if (bx >= 0 && bx < width && by >= 0 && by < height) {
+      const bIdx = (by * width + bx) * 4;
+      if (data[bIdx + 3] < 32) {
+        hasWallBehind = true;
+      } else {
+        const br = data[bIdx],
+          bg = data[bIdx + 1],
+          bb = data[bIdx + 2];
+        if (getChroma(br, bg, bb) <= 20 && (br + bg + bb) / 3 >= minWallLum) {
+          hasWallBehind = true;
+        }
+      }
+    }
+    if (!hasWallBehind) return false;
+
+    for (let step = 1; step <= 3; step++) {
       const nx = x + dx * step;
       const ny = y + dy * step;
       if (nx < 0 || nx >= width || ny < 0 || ny >= height) return true;
@@ -606,8 +647,8 @@ export function removeBackgroundFromImageElement(
         nb = data[nIdx + 2];
       const nChroma = getChroma(nr, ng, nb);
       const nLum = (nr + ng + nb) / 3;
-      if (nChroma > 24) return false; // Hit colorful shirt edge -> DO NOT bridge!
-      if (nChroma <= 20 && nLum >= 78 && minBgClusterDist(nr, ng, nb) <= maxLumDist * 1.4) {
+      if (nChroma > 22) return false; // Hit colorful shirt edge -> DO NOT bridge!
+      if (nChroma <= 18 && nLum >= minWallLum && minBgClusterDist(nr, ng, nb) <= maxLumDist * 1.4) {
         return true;
       }
     }
@@ -652,8 +693,8 @@ export function removeBackgroundFromImageElement(
     if (!matchesBg && isWallNeutral && chroma <= 20) {
       if (hasCheckerboardOrGradientWall && pLum >= 120) {
         matchesBg = true;
-      } else if (garmentIsChromatic && pLum >= 72) {
-        // Chromatic shirt against grey/stone wall: any connected neutral wall tone outside shirt matches wall!
+      } else if (garmentIsChromatic && pLum >= minWallLum) {
+        // Chromatic shirt against grey/stone wall: bright neutral wall tone (excluding dark tree/ink prints < minWallLum)
         matchesBg = true;
       } else if (fromIdx >= 0) {
         const fx = fromIdx % width;
@@ -665,7 +706,7 @@ export function removeBackgroundFromImageElement(
             if (!hasEstCore || colorDistance(r, g, b, estR, estG, estB) > 28 || pLum > 238) {
               matchesBg = true;
             }
-          } else if (pLum < 85 && matchesWallLookahead(x, y, fx, fy)) {
+          } else if (pLum < minWallLum && matchesWallLookahead(x, y, fx, fy)) {
             // Bridge thin 1-3px dark tile grout lines separating two grey wall tiles
             matchesBg = true;
           }
@@ -674,7 +715,7 @@ export function removeBackgroundFromImageElement(
     }
 
     // Also allow bridging thin dark grout seams when garment is chromatic against stone tiles
-    if (!matchesBg && isWallNeutral && garmentIsChromatic && chroma <= 18 && pLum < 72 && fromIdx >= 0) {
+    if (!matchesBg && isWallNeutral && garmentIsChromatic && chroma <= 18 && pLum < minWallLum && fromIdx >= 0) {
       const fx = fromIdx % width;
       const fy = Math.floor(fromIdx / width);
       if (matchesWallLookahead(x, y, fx, fy)) {
@@ -815,8 +856,8 @@ export function removeBackgroundFromImageElement(
     if (extractGarmentOnly) {
       if (aiHints?.garmentBox) {
         const [yMinN, xMinN, yMaxN, xMaxN] = aiHints.garmentBox;
-        const padX = Math.round(width * 0.01);
-        const padY = Math.round(height * 0.01);
+        const padX = Math.round(width * 0.025);
+        const padY = Math.round(height * 0.02);
         const boxX1 = Math.max(0, Math.floor((xMinN / 1000) * width) - padX);
         const boxY1 = Math.max(0, Math.floor((yMinN / 1000) * height) - padY);
         const boxX2 = Math.min(width - 1, Math.ceil((xMaxN / 1000) * width) + padX);
@@ -1087,6 +1128,57 @@ export function removeBackgroundFromImageElement(
           }
         }
       }
+
+      // Unconditional Top-Center Hanger & Trapped Collar-Wall Cavity Cleanup (runs for both AI & offline!)
+      if (category === "clothing" && hasEstCore && maxX > minX && maxY > minY) {
+        const fgW = maxX - minX + 1;
+        const fgH = maxY - minY + 1;
+        const neckCenterX = Math.round((minX + maxX) / 2);
+        const colX1 = Math.max(minX, neckCenterX - Math.round(fgW * 0.21));
+        const colX2 = Math.min(maxX, neckCenterX + Math.round(fgW * 0.21));
+        const scanMaxY = Math.min(maxY, minY + Math.round(fgH * 0.20));
+
+        for (let x = colX1; x <= colX2; x++) {
+          // Locate top edge of actual shirt collar fabric in this column
+          let fabricStartY = -1;
+          for (let y = minY; y <= scanMaxY; y++) {
+            const dIdx = (y * width + x) * 4;
+            if (data[dIdx + 3] <= 24) continue;
+            const r = data[dIdx],
+              g = data[dIdx + 1],
+              b = data[dIdx + 2];
+            const distToCore = colorDistance(r, g, b, estR, estG, estB);
+            const chroma = getChroma(r, g, b);
+            const pLum = (r + g + b) / 3;
+            const looksLikeWood = r > g + 8 && g >= b && pLum < 185 && distToCore > 46;
+            const looksLikeWall = chroma <= 20 && pLum >= 75 && distToCore > 42;
+            const isMetalHook = chroma <= 12 && distToCore > 44 && y < minY + fgH * 0.1;
+            if (!looksLikeWood && !looksLikeWall && !isMetalHook) {
+              fabricStartY = y;
+              break;
+            }
+          }
+
+          const clearUntilY = fabricStartY >= 0 ? fabricStartY : scanMaxY;
+          for (let y = minY; y < clearUntilY; y++) {
+            const dIdx = (y * width + x) * 4;
+            if (data[dIdx + 3] <= 20) continue;
+            const r = data[dIdx],
+              g = data[dIdx + 1],
+              b = data[dIdx + 2];
+            const distToCore = colorDistance(r, g, b, estR, estG, estB);
+            const chroma = getChroma(r, g, b);
+            const pLum = (r + g + b) / 3;
+            const looksLikeWood = r > g + 8 && g >= b && pLum < 185 && distToCore > 46;
+            const looksLikeWall = chroma <= 20 && pLum >= 75 && distToCore > 42;
+            const isMetalHook = chroma <= 12 && distToCore > 44 && y < minY + fgH * 0.1;
+            if (looksLikeWood || looksLikeWall || isMetalHook) {
+              data[dIdx + 3] = 0;
+            }
+          }
+        }
+        ({ minX, minY, maxX, maxY } = computeBounds());
+      }
     }
 
     // 5. Connected-Component Denoising: remove disconnected logo watermarks, leaves, pebbles & stray grey blobs
@@ -1098,7 +1190,7 @@ export function removeBackgroundFromImageElement(
     for (let y = minY; y <= maxY; y++) {
       for (let x = minX; x <= maxX; x++) {
         const startIdx = y * width + x;
-        if (compLabels[startIdx] === 0 && data[startIdx * 4 + 3] > 32) {
+        if (compLabels[startIdx] === 0 && data[startIdx * 4 + 3] > 12) {
           labelId++;
           let area = 0;
           let qH = 0;
@@ -1119,7 +1211,7 @@ export function removeBackgroundFromImageElement(
               cy < maxY ? cur + width : -1,
             ];
             for (const nIdx of neighbors) {
-              if (nIdx >= 0 && compLabels[nIdx] === 0 && data[nIdx * 4 + 3] > 32) {
+              if (nIdx >= 0 && compLabels[nIdx] === 0 && data[nIdx * 4 + 3] > 12) {
                 compLabels[nIdx] = labelId;
                 bfsQ[qT++] = nIdx;
               }
@@ -1130,7 +1222,7 @@ export function removeBackgroundFromImageElement(
       }
     }
 
-    if (labelId > 1) {
+    if (labelId >= 1) {
       let maxCompArea = 0;
       for (let id = 1; id <= labelId; id++) {
         if (compSizes[id] > maxCompArea) maxCompArea = compSizes[id];
@@ -1143,7 +1235,9 @@ export function removeBackgroundFromImageElement(
         for (let x = minX; x <= maxX; x++) {
           const pIdx = y * width + x;
           const lbl = compLabels[pIdx];
-          if (lbl > 0 && compSizes[lbl] < minKeepArea) {
+          if (lbl === 0 || compSizes[lbl] < minKeepArea) {
+            data[pIdx * 4 + 3] = 0;
+          } else if (data[pIdx * 4 + 3] <= 24) {
             data[pIdx * 4 + 3] = 0;
           }
         }
@@ -1335,16 +1429,26 @@ export function createMannequinFittedOverlay(
   let destW = anchor.baseWidth * scale;
   let destH = destW / aspect;
 
-  // For clothing, calibrate width by measured core torso/chest span so slim & wide-sleeve photos fit model chest cleanly
+  // For clothing, calibrate shoulder/torso width & reach waistband cleanly without exposing bare midriff
   if (category === "clothing") {
     const torsoRatio = measureClothingTorsoRatio(croppedImg);
     const modelChestWidth =
-      avatarGender === "female" ? 96 : avatarGender === "child" ? 94 : 108;
+      avatarGender === "female" ? 106 : avatarGender === "child" ? 102 : 120;
 
     if (torsoRatio && torsoRatio > 0.32 && torsoRatio <= 0.98) {
       const torsoCalibratedW = (modelChestWidth / torsoRatio) * scale;
-      destW = Math.min(224 * scale, Math.max(138 * scale, torsoCalibratedW));
+      destW = Math.min(234 * scale, Math.max(150 * scale, torsoCalibratedW));
       destH = destW / aspect;
+    }
+
+    // Ensure full torso garments extend cleanly down to the model's waistband (~y 390 male / 386 female)
+    const minHemBottomY = avatarGender === "child" ? 412 : 390;
+    const minTorsoHeight = (minHemBottomY - anchor.topY) * scale;
+    if (destH < minTorsoHeight) {
+      destH = Math.min(minTorsoHeight, destH * 1.18);
+      if (destW < 184 * scale) {
+        destW = Math.min(192 * scale, destW * 1.06);
+      }
     }
   }
 
@@ -1355,7 +1459,7 @@ export function createMannequinFittedOverlay(
   }
 
   const destX = anchor.centerX - destW / 2 + offsetX;
-  const destY = anchor.topY + offsetY;
+  const destY = (category === "clothing" ? anchor.topY - 2 : anchor.topY) + offsetY;
 
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
