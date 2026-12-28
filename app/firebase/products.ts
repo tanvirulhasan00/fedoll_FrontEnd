@@ -107,11 +107,12 @@ export interface ProductItem {
   tryOnCompatibleAvatars?: TryOnAvatarGender[];
   tryOnOverlay?: string;
   tryOnPosition?: TryOnPosition;
+  tryOnOffset?: TryOnPosition; // Fine-tuned percentage offset (-20..20) from anatomical anchor
   tryOnScale?: number;
   tryOnZIndex?: number;
 }
 
-export type TryOnCategory = "clothing" | "shoes" | "glasses" | "cap";
+export type TryOnCategory = "clothing" | "bottoms" | "shoes" | "glasses" | "cap";
 export type TryOnAvatarGender = "male" | "female" | "child";
 
 export interface TryOnPosition {
@@ -122,11 +123,12 @@ export interface TryOnPosition {
 /**
  * Resolves the 2D Trial Room layer Z-Index based on product category & overrides:
  * Layer order:
- * 1. Base avatar/model (10)
- * 2. Clothing/dress (20)
- * 3. Shoes (30)
- * 4. Cap/hat (40)
- * 5. Glasses (50)
+ * 1. Base studio model (10)
+ * 2. Bottoms / pants / jeans / chinos (20)
+ * 3. Tops / clothing / outerwear / dresses (25 — drapes cleanly over waistband)
+ * 4. Shoes / footwear (30)
+ * 5. Cap / hat (40)
+ * 6. Glasses / eyewear (50)
  */
 export const getTryOnLayerZIndex = (
   category: TryOnCategory,
@@ -136,8 +138,10 @@ export const getTryOnLayerZIndex = (
     return customZIndex;
   }
   switch (category) {
-    case "clothing":
+    case "bottoms":
       return 20;
+    case "clothing":
+      return 25;
     case "shoes":
       return 30;
     case "cap":
@@ -145,7 +149,7 @@ export const getTryOnLayerZIndex = (
     case "glasses":
       return 50;
     default:
-      return 20;
+      return 25;
   }
 };
 
@@ -157,32 +161,19 @@ export const inferTryOnCategory = (product: ProductItem): TryOnCategory => {
 
   const text = `${product.name} ${product.category} ${product.categoryPath || ""}`.toLowerCase();
   if (
-    text.includes("shoe") ||
-    text.includes("sneaker") ||
-    text.includes("boot") ||
-    text.includes("loafer") ||
-    text.includes("sandal") ||
-    text.includes("footwear")
+    /\b(shoes?|sneakers?|boots?|loafers?|sandals?|footwear)\b/.test(text) ||
+    (text.includes("oxford") && !text.includes("shirt"))
   ) {
     return "shoes";
   }
-  if (
-    text.includes("glass") ||
-    text.includes("sunglass") ||
-    text.includes("spectacle") ||
-    text.includes("eyewear") ||
-    text.includes("shades")
-  ) {
+  if (/\b(glasses|sunglasses|spectacles|eyewear|shades|aviators?)\b/.test(text)) {
     return "glasses";
   }
-  if (
-    text.includes("cap") ||
-    text.includes("hat") ||
-    text.includes("beanie") ||
-    text.includes("headwear") ||
-    text.includes("snapback")
-  ) {
+  if (/\b(caps?|hats?|beanies?|headwear|snapback|fedora|bucket)\b/.test(text)) {
     return "cap";
+  }
+  if (/\b(pants?|trousers?|jeans?|chinos?|joggers?|shorts|skirts?|leggings?|bottoms?)\b/.test(text)) {
+    return "bottoms";
   }
   return "clothing";
 };
@@ -938,6 +929,11 @@ export const initialProductsData: ProductItem[] = [
     inStock: true,
     stockCount: 30,
     sku: "FD-WW-05",
+    tryOnEnabled: true,
+    tryOnCategory: "bottoms",
+    tryOnCompatibleAvatars: ["male", "female"],
+    tryOnScale: 1.0,
+    tryOnZIndex: 20,
   },
   {
     id: "prod-tech-trench",
@@ -1047,6 +1043,11 @@ export const initialProductsData: ProductItem[] = [
     inStock: true,
     stockCount: 35,
     sku: "FD-DN-08",
+    tryOnEnabled: true,
+    tryOnCategory: "bottoms",
+    tryOnCompatibleAvatars: ["male", "female"],
+    tryOnScale: 1.0,
+    tryOnZIndex: 20,
   },
   {
     id: "prod-oxford-shirt",
@@ -1127,6 +1128,11 @@ export const initialProductsData: ProductItem[] = [
     inStock: true,
     stockCount: 28,
     sku: "FD-TR-10",
+    tryOnEnabled: true,
+    tryOnCategory: "bottoms",
+    tryOnCompatibleAvatars: ["male", "female"],
+    tryOnScale: 1.0,
+    tryOnZIndex: 20,
   },
   // 2D Trial Room Outfits & Accessories (Ready-to-try items)
   {

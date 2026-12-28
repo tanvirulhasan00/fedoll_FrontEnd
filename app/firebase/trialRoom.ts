@@ -12,10 +12,17 @@ import { db } from "./firebase.config";
 import {
   type ProductItem,
   type TryOnCategory,
-  inferTryOnCategory,
 } from "./products";
 
 export type AvatarType = "male" | "female" | "child";
+
+export const ALL_TRYON_CATEGORIES: TryOnCategory[] = [
+  "clothing",
+  "bottoms",
+  "shoes",
+  "cap",
+  "glasses",
+];
 
 export interface SelectedLookItem {
   product: ProductItem;
@@ -27,30 +34,52 @@ export interface SelectedLookItem {
   customOverlayUrl?: string;
 }
 
+export type SelectedLookItemsMap = {
+  clothing?: SelectedLookItem;
+  bottoms?: SelectedLookItem;
+  shoes?: SelectedLookItem;
+  glasses?: SelectedLookItem;
+  cap?: SelectedLookItem;
+};
+
 export interface SavedLook {
   id: string;
   name: string;
   avatarType: AvatarType;
-  items: {
-    clothing?: SelectedLookItem;
-    shoes?: SelectedLookItem;
-    glasses?: SelectedLookItem;
-    cap?: SelectedLookItem;
-  };
+  items: SelectedLookItemsMap;
   totalPrice: number;
   createdAt: string;
   userId?: string;
 }
 
-const LOCAL_STORAGE_SAVED_LOOKS_KEY = "fedoll_saved_looks_v1";
+const LOCAL_STORAGE_SAVED_LOOKS_KEY = "fedoll_saved_looks_v2";
 
 /**
- * Retrieve saved looks from browser localStorage (for guest users or offline fallback)
+ * Strip bulky runtime data URLs before persisting looks to localStorage / Firestore.
  */
+function sanitizeLookForStorage(look: SavedLook): SavedLook {
+  const cleanItems: SelectedLookItemsMap = {};
+  for (const cat of ALL_TRYON_CATEGORIES) {
+    const item = look.items?.[cat];
+    if (!item) continue;
+    cleanItems[cat] = {
+      ...item,
+      // Never store massive transient runtime base64 overrides in saved look payloads
+      customOverlayUrl:
+        item.customOverlayUrl && !item.customOverlayUrl.startsWith("data:")
+          ? item.customOverlayUrl
+          : undefined,
+    };
+  }
+  return { ...look, items: cleanItems };
+}
+
 export const getLocalSavedLooks = (): SavedLook[] => {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_SAVED_LOOKS_KEY);
+    const raw =
+      localStorage.getItem(LOCAL_STORAGE_SAVED_LOOKS_KEY) ||
+      localStorage.getItem("fedoll_saved_looks_v1");
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -60,23 +89,18 @@ export const getLocalSavedLooks = (): SavedLook[] => {
   }
 };
 
-/**
- * Persist saved look to browser localStorage
- */
 export const saveLocalLook = (look: SavedLook): void => {
   if (typeof window === "undefined") return;
   try {
+    const sanitized = sanitizeLookForStorage(look);
     const current = getLocalSavedLooks();
-    const updated = [look, ...current.filter((item) => item.id !== look.id)];
+    const updated = [sanitized, ...current.filter((item) => item.id !== sanitized.id)].slice(0, 25);
     localStorage.setItem(LOCAL_STORAGE_SAVED_LOOKS_KEY, JSON.stringify(updated));
   } catch (err) {
     console.warn("Could not save look locally:", err);
   }
 };
 
-/**
- * Remove saved look from browser localStorage
- */
 export const removeLocalLook = (lookId: string): void => {
   if (typeof window === "undefined") return;
   try {
@@ -88,16 +112,12 @@ export const removeLocalLook = (lookId: string): void => {
   }
 };
 
-/**
- * Fetch saved looks for an authenticated user from Cloud Firestore
- */
 export const fetchUserSavedLooksFromFirestore = async (
   userId: string
 ): Promise<SavedLook[]> => {
   if (!userId) return getLocalSavedLooks();
 
   try {
-    // 1. Check user's subcollection users/{userId}/saved_looks
     const userLooksRef = collection(db, "users", userId, "saved_looks");
     const snap = await getDocs(userLooksRef);
 
@@ -120,7 +140,6 @@ export const fetchUserSavedLooksFromFirestore = async (
       );
     }
 
-    // 2. Fallback to check user document field users/{userId}.savedLooks
     const userDocRef = doc(db, "users", userId);
     const userDocSnap = await getDoc(userDocRef);
     if (userDocSnap.exists()) {
@@ -136,24 +155,21 @@ export const fetchUserSavedLooksFromFirestore = async (
   return getLocalSavedLooks();
 };
 
-/**
- * Save look for authenticated user to Cloud Firestore
- */
 export const saveUserLookToFirestore = async (
   userId: string,
   look: SavedLook
 ): Promise<void> => {
-  // Always update local cache for instant UI feedback
-  saveLocalLook(look);
+  const sanitized = sanitizeLookForStorage(look);
+  saveLocalLook(sanitized);
 
   if (!userId) return;
 
   try {
-    const lookDocRef = doc(db, "users", userId, "saved_looks", look.id);
+    const lookDocRef = doc(db, "users", userId, "saved_looks", sanitized.id);
     await setDoc(
       lookDocRef,
       {
-        ...look,
+        ...sanitized,
         userId,
         updatedAt: serverTimestamp(),
       },
@@ -164,16 +180,11 @@ export const saveUserLookToFirestore = async (
   }
 };
 
-/**
- * Delete look for authenticated user from Cloud Firestore
- */
 export const deleteUserLookFromFirestore = async (
   userId: string,
   lookId: string
 ): Promise<void> => {
-  // Always update local cache
   removeLocalLook(lookId);
-
   if (!userId) return;
 
   try {
@@ -185,185 +196,33 @@ export const deleteUserLookFromFirestore = async (
 };
 
 /**
- * Resolves the effective overlay URL for an equipped item on a specific model.
- * If the product has a dedicated tryOnOverlay, it is used directly.
- * If not, it intelligently falls back to a matching 2D silhouette overlay (hoodie, jacket, shirt, tee, sneakers, glasses, cap)
- * so that any product in the catalog can be previewed immediately!
+ * Resolves the prepared 2D transparent overlay URL for an equipped item.
+ * Only returns authentic prepared transparent overlays (no misleading unrelated SVGs),
+ * so items without a prepared 2D cutout cleanly guide users to Photorealistic AI Try-On.
  */
 export const resolveEffectiveOverlay = (
   item:
     | (Partial<SelectedLookItem> & { product: ProductItem; category?: TryOnCategory })
     | undefined,
-  avatar: AvatarType
+  _avatar: AvatarType
 ): { overlayUrl: string; hasCustomOverlay: boolean; isSmartFallback: boolean } => {
   if (!item || !item.product) {
     return { overlayUrl: "", hasCustomOverlay: false, isSmartFallback: false };
   }
 
-  // 1. If product has an explicit transparent PNG / SVG overlay attached
-  if (item.product.tryOnOverlay && item.product.tryOnOverlay.trim()) {
+  if (item.customOverlayUrl && item.customOverlayUrl.trim()) {
     return {
-      overlayUrl: item.product.tryOnOverlay.trim(),
+      overlayUrl: item.customOverlayUrl.trim(),
       hasCustomOverlay: true,
       isSmartFallback: false,
     };
   }
 
-  // 2. Intelligent Auto-Resolution based on category and product keywords
-  const cat = item.category || inferTryOnCategory(item.product);
-  const text = `${item.product.name} ${item.product.category || ""} ${item.product.categoryPath || ""}`.toLowerCase();
-
-  if (cat === "clothing") {
-    if (avatar === "child") {
-      return {
-        overlayUrl: "/trial-room/overlays/tee-child.svg",
-        hasCustomOverlay: false,
-        isSmartFallback: true,
-      };
-    }
-
-    const colorText = (item.selectedColor || "").toLowerCase();
-    const isLightColor =
-      colorText.includes("grey") ||
-      colorText.includes("white") ||
-      colorText.includes("ash") ||
-      colorText.includes("silver");
-    const isBlackColor =
-      colorText.includes("black") ||
-      colorText.includes("dark") ||
-      colorText.includes("noir");
-    const isBeigeColor =
-      colorText.includes("beige") ||
-      colorText.includes("cream") ||
-      colorText.includes("sand") ||
-      colorText.includes("tan");
-
-    if (text.includes("hoodie") || text.includes("sweatshirt") || text.includes("fleece")) {
-      if (text.includes("ghoul") || text.includes("anime") || isBeigeColor || text.includes("cream")) {
-        return {
-          overlayUrl: "/trial-room/overlays/hoodie-anime-beige.svg",
-          hasCustomOverlay: false,
-          isSmartFallback: true,
-        };
-      }
-      if (isBlackColor || text.includes("black")) {
-        return {
-          overlayUrl: "/trial-room/overlays/hoodie-black.svg",
-          hasCustomOverlay: false,
-          isSmartFallback: true,
-        };
-      }
-      return {
-        overlayUrl: isLightColor
-          ? "/trial-room/overlays/hoodie-grey.svg"
-          : "/trial-room/overlays/hoodie-navy.svg",
-        hasCustomOverlay: false,
-        isSmartFallback: true,
-      };
-    }
-
-    if (
-      text.includes("jacket") ||
-      text.includes("denim") ||
-      text.includes("coat") ||
-      text.includes("outerwear") ||
-      text.includes("blazer")
-    ) {
-      return {
-        overlayUrl: "/trial-room/overlays/jacket-denim.svg",
-        hasCustomOverlay: false,
-        isSmartFallback: true,
-      };
-    }
-
-    if (
-      text.includes("shirt") ||
-      text.includes("oxford") ||
-      text.includes("button") ||
-      text.includes("flannel")
-    ) {
-      return {
-        overlayUrl: "/trial-room/overlays/shirt-white.svg",
-        hasCustomOverlay: false,
-        isSmartFallback: true,
-      };
-    }
-
-    // Default top / apparel
+  if (item.product.tryOnOverlay && item.product.tryOnOverlay.trim()) {
     return {
-      overlayUrl: isLightColor
-        ? "/trial-room/overlays/hoodie-grey.svg"
-        : "/trial-room/overlays/hoodie-navy.svg",
-      hasCustomOverlay: false,
-      isSmartFallback: true,
-    };
-  }
-
-  if (cat === "shoes") {
-    if (avatar === "child") {
-      return {
-        overlayUrl: "/trial-room/overlays/shoes-child.svg",
-        hasCustomOverlay: false,
-        isSmartFallback: true,
-      };
-    }
-    if (
-      text.includes("oxford") ||
-      text.includes("leather") ||
-      text.includes("formal") ||
-      text.includes("brogue") ||
-      text.includes("boot")
-    ) {
-      return {
-        overlayUrl: "/trial-room/overlays/shoes-leather.svg",
-        hasCustomOverlay: false,
-        isSmartFallback: true,
-      };
-    }
-    return {
-      overlayUrl: "/trial-room/overlays/sneakers-white.svg",
-      hasCustomOverlay: false,
-      isSmartFallback: true,
-    };
-  }
-
-  if (cat === "glasses") {
-    if (
-      text.includes("round") ||
-      text.includes("spectacle") ||
-      text.includes("retro") ||
-      text.includes("acetate")
-    ) {
-      return {
-        overlayUrl: "/trial-room/overlays/glasses-round.svg",
-        hasCustomOverlay: false,
-        isSmartFallback: true,
-      };
-    }
-    return {
-      overlayUrl: "/trial-room/overlays/glasses-aviator.svg",
-      hasCustomOverlay: false,
-      isSmartFallback: true,
-    };
-  }
-
-  if (cat === "cap") {
-    if (
-      text.includes("beanie") ||
-      text.includes("wool") ||
-      text.includes("winter") ||
-      text.includes("knit")
-    ) {
-      return {
-        overlayUrl: "/trial-room/overlays/cap-beanie.svg",
-        hasCustomOverlay: false,
-        isSmartFallback: true,
-      };
-    }
-    return {
-      overlayUrl: "/trial-room/overlays/cap-baseball.svg",
-      hasCustomOverlay: false,
-      isSmartFallback: true,
+      overlayUrl: item.product.tryOnOverlay.trim(),
+      hasCustomOverlay: true,
+      isSmartFallback: false,
     };
   }
 

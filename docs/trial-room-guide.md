@@ -1,157 +1,82 @@
-# 2D Virtual Trial Room — Complete Integration & Asset Guide
+# Virtual Trial Room & AI Fitting Studio — Architecture & Asset Guide
 
-This document describes the architecture, operation, and asset preparation workflow for the **2D Virtual Trial Room** in the SilkenDrift / Fedoll eCommerce platform.
-
----
-
-## 1. Overview & Architecture
-
-The 2D Virtual Trial Room allows customers to preview, mix, and match products across four categories (**Clothing**, **Shoes**, **Glasses**, **Caps**) on three distinct 2D mannequin models (**Male**, **Female**, **Child**) before adding individual items or the complete styled look to their shopping cart.
-
-### Key Entry Points:
-1. **Main Navigation**: Click **"Trial Room"** in the top navbar or mobile drawer to open the standalone room (`/trial-room`).
-2. **Product Detail Page**: Click **"Try in 2D Trial Room"** on any product page (`/product/:id`) to automatically navigate to the room with that product preselected on a compatible model.
-3. **Footer**: Quick link under **"Shop > 2D Virtual Trial Room"**.
+This document describes the redesigned **Hybrid Virtual Trial Room** in the SilkenDrift / Fedoll eCommerce platform, combining **Instant 2D Photorealistic Studio Layering** with **Gemini Native Photorealistic AI Virtual Try-On**.
 
 ---
 
-## 2. Layering & Stacking Order
+## 1. Two-Tier Fitting Architecture
 
-The Trial Room canvas (`TryOnCanvas.tsx`) renders visual layers in strict hierarchical order using CSS absolute positioning and data-driven Z-indexes:
+Inspired by modern fashion e-commerce leaders (**Looklet**, **Veesual**, **Google Shopping Virtual Try-On / Doppl**, and **Walmart / Zeekit**), the Trial Room operates in two seamless modes:
 
-| Layer Order | Element | Default Z-Index | Description |
+1. **Instant 2D Studio Mode (Zero Latency)**:
+   - Uses high-resolution photorealistic transparent PNG studio models (`public/trial-room/avatars/male.png`, `female.png`, `child.png` — `600×1200`, 1:2 aspect ratio) photographed in a standardized neutral standing A-pose wearing minimal fitted studio basewear.
+   - Layers compact tightly-cropped transparent garment cutouts across **5 wardrobe slots** using per-model anatomical landmarks (`MODEL_ANATOMICAL_ANCHORS`) with direct drag-to-adjust and scale controls.
+   - Supports **3 studio backdrops** (`Daylight Studio`, `Warm Atelier`, `Dark Runway`), camera zoom presets (`Full`, `Head`, `Top`, `Legs`, `Feet`), `Tuck Top` layering toggle, and instant PNG snapshot export.
+
+2. **Photorealistic AI Try-On Mode (`POST /api/ai/virtual-try-on`)**:
+   - Powered by Gemini native multimodal image generation (`gemini-3.1-flash-image` with automatic fallback to `gemini-2.5-flash-image` / `gemini-3.1-flash-image-preview`).
+   - Dresses either the selected photorealistic studio model (`male`, `female`, `child`) **or the customer's own uploaded photo ("Try On Me")** in ALL currently equipped real product photos (Tops + Bottoms + Shoes + Caps + Glasses) with natural fabric folds, sleeve draping, shadows, fit style (`slim` / `regular` / `relaxed`), and tucking preference.
+   - Session-cached in memory per `(subject + backdrop + fit + outfit)` key, with a one-click **Compare Before** toggle and PNG download.
+
+---
+
+## 2. Five-Slot Layering & Stacking Order
+
+| Layer Order | Slot (`tryOnCategory`) | Default Z-Index | Notes |
 | :--- | :--- | :---: | :--- |
-| **Layer 1** | **Base Avatar Model** | `10` | The standing 2D silhouette or photograph (Male, Female, Child) |
-| **Layer 2** | **Clothing / Dress** | `20` | Tops, tees, hoodies, sweaters, jackets, or dresses |
-| **Layer 3** | **Shoes / Footwear** | `30` | Sneakers, dress shoes, canvas shoes, boots |
-| **Layer 4** | **Cap / Hat** | `40` | Baseball caps, beanies, bucket hats |
-| **Layer 5** | **Glasses / Eyewear** | `50` | Sunglasses, aviators, spectacles |
-
-> **Note**: If a product has a custom `tryOnZIndex` specified in its metadata, that value will take precedence.
+| **Layer 1** | Base Studio Model | `10` | `public/trial-room/avatars/{male,female,child}.png` (`600×1200` transparent PNG) |
+| **Layer 2** | **Bottoms** (`bottoms`) | `20` | Pants, jeans, chinos, trousers, joggers, shorts, skirts |
+| **Layer 3** | **Tops / Clothing** (`clothing`) | `25` (`18` when tucked) | T-shirts, shirts, hoodies, sweaters, jackets, coats, dresses |
+| **Layer 4** | **Shoes** (`shoes`) | `30` | Sneakers, oxfords, loafers, boots, sandals |
+| **Layer 5** | **Cap / Hat** (`cap`) | `40` | Baseball caps, beanies, headwear |
+| **Layer 6** | **Glasses** (`glasses`) | `50` | Sunglasses, spectacles, eyewear |
 
 ---
 
-## 3. Product Data Structure (Backward-Compatible)
+## 3. Admin AI Overlay & Ghost-Mannequin Studio (`POST /api/ai/create-overlay`)
 
-The following optional fields can be defined on any `ProductItem` in Firestore or the Admin Product Form:
+Located in `/admin/products/:id/edit` via **Create 2D Overlay with AI** (`AdminAiOverlayModal.tsx`), offering three practical engines:
+
+1. **Neural AI Cutout (Default • Free)**: Combines **Gemini 3.5 Flash Vision** (`garmentBox` + slot/avatar detection) with **`@imgly/background-removal`** (ISNet ONNX neural matting running directly in the browser via WebGPU/WASM — zero extra API billing, works on patterned walls, shadows, and complex backgrounds).
+2. **Gemini AI Ghost-Mannequin Re-Pose** (requires Google AI Studio billing enabled on `GEMINI_API_KEY`; auto-falls back to Neural AI Cutout on Free Tier): Transforms angled/model-worn/hanger photos into a symmetrical straight front-facing ghost-mannequin garment on a flat chroma-key green/magenta backdrop, then runs surgical HSV alpha matting + color despill (`extractChromaKeyCutout`).
+3. **Instant White-Studio Cutout**: Sub-second extraction for already-transparent PNGs or pure `#FFFFFF` studio packshots.
+
+All modes output a compact tightly-cropped transparent WebP/PNG (`<= 560px`, `~25–80 KB`), include an interactive **Brush Touch-Up** canvas (Eraser, Restore, Brush Size, Undo), upload cleanly to Firebase Storage (`trial-room-overlays/`) when configured, and save universal `tryOnScale` + `tryOnOffset` (`{ x, y }`) so one cutout adapts accurately across Male, Female, and Child models.
+
+---
+
+## 4. Product Data Structure (Backward-Compatible)
 
 ```typescript
-export interface ProductItem {
-  // Existing product fields...
-  id: string;
-  name: string;
-  price: number;
-  images: string[];
-  colors: ProductColor[];
-  sizes: string[];
+export type TryOnCategory = "clothing" | "bottoms" | "shoes" | "glasses" | "cap";
+export type TryOnAvatarGender = "male" | "female" | "child";
 
-  // 2D Virtual Trial Room Fields (Optional)
-  tryOnEnabled?: boolean;                                // Whether product appears in the trial room
-  tryOnCategory?: "clothing" | "shoes" | "glasses" | "cap"; // Category slot in trial room
-  tryOnCompatibleAvatars?: ("male" | "female" | "child")[]; // Which models can wear this item
-  tryOnOverlay?: string;                                 // URL or path to transparent PNG / SVG overlay
-  tryOnPosition?: { x: number; y: number };              // Custom center anchor in percentages (0-100)
-  tryOnScale?: number;                                   // Custom scale multiplier (default: 1.0)
-  tryOnZIndex?: number;                                  // Custom layer z-index override
+export interface ProductItem {
+  // ...existing product fields
+  tryOnEnabled?: boolean;
+  tryOnCategory?: TryOnCategory;
+  tryOnCompatibleAvatars?: TryOnAvatarGender[];
+  tryOnOverlay?: string;            // Compact transparent WebP/PNG cutout (or legacy 400x800 SVG)
+  tryOnPosition?: { x: number; y: number };
+  tryOnOffset?: { x: number; y: number }; // Fine-tuned % offset from anatomical anchor
+  tryOnScale?: number;
+  tryOnZIndex?: number;
 }
 ```
 
-### Automatic Fallback & Inference:
-If a product has not had trial room fields configured yet:
-- **Category Inference**: If `tryOnCategory` is omitted, the system checks product titles and categories for keywords like `shoe`/`sneaker` (Shoes), `glass`/`shades` (Glasses), `cap`/`beanie` (Caps), or defaults to `clothing`.
-- **Avatar Compatibility**: If `tryOnCompatibleAvatars` is omitted, products with "kid"/"child" are mapped to `child`, "women"/"dress" to `female`, "men" to `male`, and all others to unisex `["male", "female", "child"]`.
-- **Missing Overlay Handling**: If a product does not have a `tryOnOverlay` asset, it will display its normal product photo in the catalog picker, and the canvas will display a graceful *"Preview not available yet"* status badge. The item is still fully equipped, its price is calculated, and it can be saved or added to cart.
+---
+
+## 5. Calibrated Photorealistic Model Landmarks (`400×800` Reference Units)
+
+Measured directly from `public/trial-room/avatars/{male,female,child}.png`:
+
+- **Male**: Crown `y=44`, Eyes `y=95`, Collar `y=158`, Waist `y=412`, Ankles `y=712`, Soles `y=774`
+- **Female**: Crown `y=49`, Eyes `y=101`, Collar `y=168`, Waist `y=398`, Ankles `y=714`, Soles `y=774`
+- **Child**: Crown `y=76`, Eyes `y=139`, Collar `y=208`, Waist `y=438`, Ankles `y=714`, Soles `y=774`
 
 ---
 
-## 4. How to Prepare Production Transparent PNG Overlays
+## 6. Environment Requirements
 
-To replace or add new product overlay assets, follow these exact guidelines:
-
-### Standard Reference Canvas
-- **Reference Aspect Ratio**: `1 : 2` (Width : Height)
-- **Standard Dimensions**: `400px × 800px` (or `800px × 1600px` for 2× Retina)
-- **Background**: Fully transparent (`alpha = 0`)
-- **Format**: PNG with 8-bit Alpha channel (or SVG for vector garments)
-
-### Landmark Alignments (on 400 × 800 canvas)
-Align each garment directly over the mannequin's anatomical landmarks so that it stacks naturally without manual translation:
-
-```
-+------------------------------------+ (0, 0)
-|                                    |
-|          [ CAP / HAT ]             | (Y: 40px – 85px)
-|          [ GLASSES ]               | (Y: 85px – 115px)
-|                                    |
-|          [ CLOTHING / TOP ]        | (Y: 175px – 430px)
-|          (Shoulder width ~180px)   |
-|                                    |
-|                                    |
-|                                    |
-|          [ SHOES / FEET ]          | (Y: 720px – 775px)
-|                                    |
-+------------------------------------+ (400, 800)
-```
-
-### Steps in Photoshop / Figma / Illustrator:
-1. Create a canvas of **800 × 1600 px** (or **400 × 800 px**).
-2. Place the base model SVG (`public/trial-room/avatars/male.svg`, `female.svg`, or `child.svg`) as a guide layer.
-3. Import your garment photo (taken straight-on / flat-lay on a neutral mannequin).
-4. Use **Background Removal** or the **Pen Tool** to isolate the garment with smooth, anti-aliased transparent edges.
-5. Scale and align the garment so it matches the mannequin's collar, shoulders, or feet.
-6. Hide the guide mannequin layer so **only the isolated garment remains** on the transparent background.
-7. Export as:
-   - **PNG-24** (with transparency checked) or optimized **SVG**.
-   - Recommended file size: `< 150 KB` per overlay for optimal mobile loading.
-
----
-
-## 5. Attaching Overlays to Products
-
-### Option A: Using the Admin Atelier (`/admin/products/:id/edit`)
-1. Log into your Admin account and navigate to **Products > Edit Garment**.
-2. Scroll to the **"2D Virtual Trial Room Settings"** card.
-3. Check **"Enable in Trial Room"**.
-4. Select the category (**Clothing**, **Shoes**, **Glasses**, or **Caps**).
-5. Check compatible models (**Male**, **Female**, **Child**).
-6. In **"Transparent PNG Overlay Asset URL / Path"**, input your URL (e.g. `/trial-room/overlays/my-new-jacket.png` or a Google Drive / CDN link).
-7. Click **Save Garment**. The live storefront and trial room will update immediately without restarting the app!
-
-### Option B: Local Files in `public/trial-room/overlays/`
-Place your transparent PNG files in:
-```
-public/trial-room/overlays/
-  ├── my-jacket.png
-  ├── my-sneakers.png
-  └── my-sunglasses.png
-```
-Then reference them in the product as `/trial-room/overlays/my-jacket.png`.
-
----
-
-## 6. How to Replace Base Mannequin Models
-
-To replace the vector mannequin models with studio model photography or 3D renders:
-1. Have your photographer take full-length standing shots of Male, Female, and Child models against a white backdrop.
-2. Cut out the background so only the model figure remains with soft shadow beneath their feet.
-3. Crop and resize to `400 × 800 px` (or `800 × 1600 px`).
-4. Save the images to:
-   - `public/trial-room/avatars/male.svg` (or `.png`)
-   - `public/trial-room/avatars/female.svg` (or `.png`)
-   - `public/trial-room/avatars/child.svg` (or `.png`)
-5. Update the path in `TryOnCanvas.tsx` if you change file extensions from `.svg` to `.png`.
-
----
-
-## 7. Production Asset Replacement Checklist
-
-Before launching to live production with your own photoshoot assets:
-
-- [ ] **Male Model Photo / Render**: Transparent PNG, standing neutral pose (`public/trial-room/avatars/male.svg`).
-- [ ] **Female Model Photo / Render**: Transparent PNG, standing neutral pose (`public/trial-room/avatars/female.svg`).
-- [ ] **Child Model Photo / Render**: Transparent PNG, standing neutral pose (`public/trial-room/avatars/child.svg`).
-- [ ] **Garment PNG Overlays**: Isolated transparent PNGs of key jackets, shirts, and hoodies.
-- [ ] **Shoe PNG Overlays**: Isolated transparent PNGs of sneakers and formal footwear.
-- [ ] **Eyewear PNG Overlays**: Isolated transparent PNGs of sunglasses and spectacles.
-- [ ] **Headwear PNG Overlays**: Isolated transparent PNGs of caps and beanies.
-- [ ] **Verify in Admin**: Confirm products have `tryOnEnabled: true` and appropriate `tryOnOverlay` URLs.
+- `GEMINI_API_KEY` in `.env` (server-side; powers both `/api/ai/create-overlay` and `/api/ai/virtual-try-on`).
+- Optional Firebase Storage bucket (`VITE_FIREBASE_STORAGE_BUCKET`) for hosting admin-generated transparent cutouts as lightweight CDN URLs.

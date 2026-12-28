@@ -16,11 +16,11 @@ import {
 
 export function meta({}: Route.MetaArgs) {
   return [
-    { title: "2D Virtual Trial Room | SilkenDrift Bangladesh" },
+    { title: "Virtual Trial Room & AI Fitting Studio | SilkenDrift Bangladesh" },
     {
       name: "description",
       content:
-        "Preview SilkenDrift apparel, footwear, glasses, and caps on 2D Male, Female, and Child models. Build your complete outfit before adding to cart.",
+        "Preview SilkenDrift tops, bottoms, footwear, caps, and eyewear on photorealistic Male, Female, and Child studio models — or try outfits on your own photo with Gemini AI.",
     },
   ];
 }

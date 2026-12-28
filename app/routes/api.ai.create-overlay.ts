@@ -1,6 +1,9 @@
 import type { ActionFunctionArgs } from "react-router";
-import { analyzeProductWithGemini } from "~/services/aiOverlayService";
-import { normalizeGoogleDriveImageUrl } from "~/firebase";
+import {
+  fetchImageAsBase64,
+  analyzeProductWithGeminiServer,
+  generateGhostMannequinOverlayServer,
+} from "~/services/geminiTryOn.server";
 
 export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST") {
@@ -15,6 +18,9 @@ export async function action({ request }: ActionFunctionArgs) {
     const imageUrl = body?.imageUrl;
     const productName = body?.productName;
     const apiKey = body?.apiKey;
+    const mode: "ai-ghost-mannequin" | "analyze-only" =
+      body?.mode === "analyze-only" ? "analyze-only" : "ai-ghost-mannequin";
+    const categoryOverride = body?.categoryOverride;
 
     if (!imageUrl || typeof imageUrl !== "string") {
       return Response.json(
@@ -23,66 +29,78 @@ export async function action({ request }: ActionFunctionArgs) {
       );
     }
 
-    let imageBase64 = "";
-    let mimeType = "image/jpeg";
+    // 1. Server-side image fetch & magic-byte MIME detection (bypasses CORS)
+    const sourceImage = await fetchImageAsBase64(imageUrl);
 
-    if (imageUrl.startsWith("data:")) {
-      // Direct Data URL
-      const match = imageUrl.match(/^data:([^;]+);base64,(.+)$/);
-      if (match) {
-        mimeType = match[1];
-        imageBase64 = match[2];
-      } else {
-        return Response.json(
-          { error: "Invalid image data format." },
-          { status: 400 }
-        );
-      }
-    } else {
-      // Server-side fetch to bypass browser CORS restrictions
-      const fetchTargetUrl = normalizeGoogleDriveImageUrl(imageUrl) || imageUrl;
-      const response = await fetch(fetchTargetUrl);
-      if (!response.ok) {
-        return Response.json(
-          { error: `Could not fetch image from provided URL (${response.statusText}).` },
-          { status: 400 }
-        );
-      }
-      const rawContentType = response.headers.get("content-type") || "image/jpeg";
-      let detectedMime = rawContentType.split(";")[0].trim().toLowerCase();
-      const arrayBuffer = await response.arrayBuffer();
-      const buf = Buffer.from(arrayBuffer);
-      // Detect real image MIME from magic bytes if CDN returns octet-stream or non-standard header
-      if (buf.length >= 4) {
-        if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
-          detectedMime = "image/png";
-        } else if (buf[0] === 0xff && buf[1] === 0xd8) {
-          detectedMime = "image/jpeg";
-        } else if (buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") {
-          detectedMime = "image/webp";
-        }
-      }
-      if (!["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"].includes(detectedMime)) {
-        detectedMime = "image/jpeg";
-      }
-      mimeType = detectedMime;
-      imageBase64 = buf.toString("base64");
-    }
-
-    // Call Gemini to analyze the product and determine optimal 2D trial room placement
-    const analysis = await analyzeProductWithGemini(
-      imageBase64,
-      mimeType,
+    // 2. Analyze product with Gemini Vision (category, compatible models, chroma-key choice)
+    const analysis = await analyzeProductWithGeminiServer(
+      sourceImage.base64,
+      sourceImage.mimeType,
       productName,
       apiKey
     );
 
-    return Response.json({
-      success: true,
-      dataUrl: `data:${mimeType};base64,${imageBase64}`,
-      mimeType,
-      analysis,
-    });
+    if (
+      categoryOverride &&
+      ["clothing", "bottoms", "shoes", "cap", "glasses"].includes(categoryOverride)
+    ) {
+      analysis.category = categoryOverride;
+    }
+
+    // Fast analyze-only mode (for already transparent PNGs or quick studio packshots)
+    if (mode === "analyze-only") {
+      return Response.json({
+        success: true,
+        mode: "analyze-only",
+        dataUrl: sourceImage.dataUrl,
+        sourceDataUrl: sourceImage.dataUrl,
+        mimeType: sourceImage.mimeType,
+        analysis,
+      });
+    }
+
+    // 3. Generate normalized front-facing ghost-mannequin garment on clean chroma-key backdrop
+    try {
+      const generated = await generateGhostMannequinOverlayServer(
+        sourceImage.base64,
+        sourceImage.mimeType,
+        analysis,
+        productName,
+        apiKey
+      );
+
+      return Response.json({
+        success: true,
+        mode: "ai-ghost-mannequin",
+        generatedDataUrl: generated.generatedDataUrl,
+        chromaKey: generated.chromaKey,
+        modelUsed: generated.modelUsed,
+        dataUrl: sourceImage.dataUrl,
+        sourceDataUrl: sourceImage.dataUrl,
+        mimeType: sourceImage.mimeType,
+        analysis,
+      });
+    } catch (genErr: unknown) {
+      const err = genErr as Error;
+      const rawMsg = err?.message || String(err);
+      const billingRequired = rawMsg.includes("GEMINI_IMAGE_BILLING_REQUIRED");
+      console.warn(
+        "Ghost-mannequin AI image generation skipped, falling back to Neural AI Cutout:",
+        rawMsg
+      );
+      return Response.json({
+        success: true,
+        mode: "neural-fallback",
+        billingRequired,
+        warning: billingRequired
+          ? "Gemini Image Generation needs billing enabled on your API key — automatically running free in-browser Neural AI Cutout instead!"
+          : "AI ghost-mannequin renderer was unavailable — running free in-browser Neural AI Cutout instead.",
+        dataUrl: sourceImage.dataUrl,
+        sourceDataUrl: sourceImage.dataUrl,
+        mimeType: sourceImage.mimeType,
+        analysis,
+      });
+    }
   } catch (error: unknown) {
     const err = error as Error;
     console.error("Error in AI overlay generation route:", err);

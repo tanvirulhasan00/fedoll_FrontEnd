@@ -1,115 +1,223 @@
-import React from "react";
+import React, { useRef, useState } from "react";
 import { useAppDispatch, useAppSelector } from "~/redux/hooks/hook";
-import { setAvatar } from "~/redux/features/trialRoomSlice";
+import {
+  setAvatar,
+  setCustomUserPhoto,
+  setUseCustomPhoto,
+} from "~/redux/features/trialRoomSlice";
+import { prepareUserPhotoForTryOn } from "~/services/aiOverlayService";
 import type { AvatarType } from "~/firebase";
-import { UserIcon, SparklesIcon } from "@heroicons/react/24/outline";
+import {
+  UserIcon,
+  CameraIcon,
+  XMarkIcon,
+  SparklesIcon,
+  ShieldCheckIcon,
+} from "@heroicons/react/24/outline";
+import { toast } from "sonner";
 
-interface AvatarOption {
+interface StudioModelOption {
   id: AvatarType;
   label: string;
   sublabel: string;
-  genderBadge: string;
-  avatarIconSvg: React.ReactNode;
+  previewSrc: string;
 }
 
-const AVATAR_OPTIONS: AvatarOption[] = [
+const STUDIO_MODELS: StudioModelOption[] = [
   {
     id: "male",
-    label: "Male Model",
-    sublabel: "Adult • Standard Fit",
-    genderBadge: "M",
-    avatarIconSvg: (
-      <svg viewBox="0 0 40 40" className="size-6 fill-current" aria-hidden="true">
-        <circle cx="20" cy="11" r="5" />
-        <path d="M12 34 L12 24 C12 20 16 18 20 18 C24 18 28 20 28 24 L28 34" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" fill="none" />
-      </svg>
-    ),
+    label: "Male",
+    sublabel: "Adult Regular",
+    previewSrc: "/trial-room/avatars/male.png",
   },
   {
     id: "female",
-    label: "Female Model",
-    sublabel: "Adult • Tailored Fit",
-    genderBadge: "F",
-    avatarIconSvg: (
-      <svg viewBox="0 0 40 40" className="size-6 fill-current" aria-hidden="true">
-        <circle cx="20" cy="11" r="4.8" />
-        <path d="M13 34 L15 25 C15 20 17 18 20 18 C23 18 25 20 25 25 L27 34" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" fill="none" />
-      </svg>
-    ),
+    label: "Female",
+    sublabel: "Adult Tailored",
+    previewSrc: "/trial-room/avatars/female.png",
   },
   {
     id: "child",
-    label: "Child Model",
-    sublabel: "Youth • Junior Fit",
-    genderBadge: "K",
-    avatarIconSvg: (
-      <svg viewBox="0 0 40 40" className="size-5 fill-current" aria-hidden="true">
-        <circle cx="20" cy="13" r="5.5" />
-        <path d="M14 34 L15 26 C15 22 17 20 20 20 C23 20 25 22 25 26 L26 34" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" fill="none" />
-      </svg>
-    ),
+    label: "Child",
+    sublabel: "Youth Fit",
+    previewSrc: "/trial-room/avatars/child.png",
   },
 ];
 
 export const AvatarSelector: React.FC = () => {
   const dispatch = useAppDispatch();
-  const currentAvatar = useAppSelector((state) => state.trialRoom.currentAvatar);
+  const { currentAvatar, useCustomPhoto, customUserPhoto } = useAppSelector(
+    (state) => state.trialRoom
+  );
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [processingPhoto, setProcessingPhoto] = useState(false);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setProcessingPhoto(true);
+    try {
+      const prepared = await prepareUserPhotoForTryOn(file, 1024);
+      dispatch(setCustomUserPhoto(prepared));
+      toast.success("Your photo is ready! Click 'Render Realistic AI Look' to try outfits on yourself.");
+    } catch (err: unknown) {
+      const error = err as Error;
+      toast.error(error.message || "Could not process photo.");
+    } finally {
+      setProcessingPhoto(false);
+    }
+  };
 
   return (
-    <div className="bg-stone-50/80 dark:bg-neutral-900/80 p-3 sm:p-4 rounded-2xl border border-stone-200/80 dark:border-neutral-800 shadow-xs">
-      <div className="flex items-center justify-between mb-3 px-1">
-        <span className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-neutral-400 flex items-center gap-1.5">
-          <UserIcon className="size-3.5 text-orange-600 dark:text-orange-400" />
-          <span>Select Model</span>
+    <div className="bg-white dark:bg-neutral-900 p-3.5 sm:p-4 rounded-3xl border border-stone-200/90 dark:border-neutral-800 shadow-xs space-y-3">
+      <div className="flex items-center justify-between gap-2 px-0.5">
+        <span className="text-xs font-extrabold uppercase tracking-wider text-stone-700 dark:text-neutral-200 flex items-center gap-1.5">
+          <UserIcon className="size-3.5 text-orange-600 dark:text-orange-400" aria-hidden="true" />
+          <span>Choose Fitting Model</span>
         </span>
         <span className="text-[11px] font-medium text-stone-500 dark:text-neutral-400">
-          2D Mannequin
+          Studio Models or Your Photo
         </span>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 sm:gap-3" role="radiogroup" aria-label="Select Avatar Model">
-        {AVATAR_OPTIONS.map((option) => {
-          const isSelected = currentAvatar === option.id;
+      <div
+        className="grid grid-cols-4 gap-2"
+        role="radiogroup"
+        aria-label="Choose Fitting Model"
+      >
+        {STUDIO_MODELS.map((model) => {
+          const isSelected = !useCustomPhoto && currentAvatar === model.id;
           return (
             <button
-              key={option.id}
+              key={model.id}
               type="button"
               role="radio"
               aria-checked={isSelected}
-              onClick={() => dispatch(setAvatar(option.id))}
-              className={`relative flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-xl border transition-all duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600 ${
+              onClick={() => dispatch(setAvatar(model.id))}
+              className={`group relative flex flex-col items-center p-2 rounded-2xl border transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600 ${
                 isSelected
-                  ? "bg-white dark:bg-neutral-950 border-orange-600 dark:border-orange-500 shadow-md shadow-orange-600/15 ring-2 ring-orange-500/30 text-gray-900 dark:text-white"
-                  : "bg-white/60 dark:bg-neutral-900/60 border-stone-200 dark:border-neutral-800 text-stone-600 dark:text-neutral-400 hover:border-stone-300 dark:hover:border-neutral-700 hover:bg-white dark:hover:bg-neutral-900"
+                  ? "bg-orange-50/70 dark:bg-orange-950/30 border-orange-600 ring-2 ring-orange-500/20 shadow-sm"
+                  : "bg-stone-50/70 dark:bg-neutral-900 border-stone-200 dark:border-neutral-800 hover:border-stone-300 dark:hover:border-neutral-700 hover:bg-white dark:hover:bg-neutral-800/80"
               }`}
             >
-              {/* Active Indicator Pip */}
-              {isSelected && (
-                <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-orange-600 dark:bg-orange-500 animate-pulse" />
-              )}
-
-              <div
-                className={`size-9 sm:size-10 rounded-full flex items-center justify-center transition-colors mb-1.5 ${
+              <div className="relative size-12 sm:size-14 rounded-xl overflow-hidden bg-gradient-to-b from-stone-100 to-stone-200 dark:from-neutral-800 dark:to-neutral-900 mb-1.5 border border-black/5 dark:border-white/10">
+                <img
+                  src={model.previewSrc}
+                  alt={`${model.label} studio fitting model`}
+                  className="w-full h-full object-cover object-top scale-115 group-hover:scale-120 transition-transform duration-300"
+                />
+              </div>
+              <span
+                className={`text-xs font-extrabold leading-tight ${
                   isSelected
-                    ? "bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400"
-                    : "bg-stone-100 dark:bg-neutral-800 text-stone-500 dark:text-neutral-400"
+                    ? "text-orange-600 dark:text-orange-400"
+                    : "text-gray-900 dark:text-white"
                 }`}
               >
-                {option.avatarIconSvg}
-              </div>
-
-              <div className="text-center w-full">
-                <div className={`text-xs font-bold truncate ${isSelected ? "text-orange-600 dark:text-orange-400" : ""}`}>
-                  {option.label}
-                </div>
-                <div className="text-[10px] text-stone-500 dark:text-neutral-400 font-medium hidden sm:block truncate mt-0.5">
-                  {option.sublabel}
-                </div>
-              </div>
+                {model.label}
+              </span>
+              <span className="text-[10px] text-stone-500 dark:text-neutral-400 hidden sm:block truncate max-w-full">
+                {model.sublabel}
+              </span>
             </button>
           );
         })}
+
+        {/* 4th Card: Try On Yourself (Personal Photo Upload) */}
+        <div
+          className={`relative flex flex-col items-center p-2 rounded-2xl border transition-all ${
+            useCustomPhoto
+              ? "bg-orange-50/70 dark:bg-orange-950/30 border-orange-600 ring-2 ring-orange-500/20 shadow-sm"
+              : "bg-stone-50/70 dark:bg-neutral-900 border-dashed border-stone-300 dark:border-neutral-700 hover:border-orange-400 dark:hover:border-orange-500"
+          }`}
+        >
+          <button
+            type="button"
+            role="radio"
+            aria-checked={useCustomPhoto}
+            disabled={processingPhoto}
+            onClick={() => {
+              if (customUserPhoto && !useCustomPhoto) {
+                dispatch(setUseCustomPhoto(true));
+              } else {
+                fileInputRef.current?.click();
+              }
+            }}
+            className="w-full flex flex-col items-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600 rounded-xl"
+          >
+            <div className="relative size-12 sm:size-14 rounded-xl overflow-hidden bg-gradient-to-br from-orange-100 to-amber-50 dark:from-orange-950/60 dark:to-neutral-800 mb-1.5 border border-orange-200/70 dark:border-orange-800/50 flex items-center justify-center">
+              {customUserPhoto ? (
+                <img
+                  src={customUserPhoto}
+                  alt="Your uploaded photo"
+                  className="w-full h-full object-cover object-top"
+                />
+              ) : (
+                <CameraIcon className="size-6 text-orange-600 dark:text-orange-400" aria-hidden="true" />
+              )}
+              <span className="absolute bottom-0.5 right-0.5 bg-orange-600 text-white text-[8px] font-black px-1 rounded">
+                AI
+              </span>
+            </div>
+            <span
+              className={`text-xs font-extrabold leading-tight ${
+                useCustomPhoto
+                  ? "text-orange-600 dark:text-orange-400"
+                  : "text-gray-900 dark:text-white"
+              }`}
+            >
+              {processingPhoto ? "Loading..." : customUserPhoto ? "My Photo" : "Try On Me"}
+            </span>
+            <span className="text-[10px] text-stone-500 dark:text-neutral-400 hidden sm:block truncate max-w-full">
+              {customUserPhoto ? "Click to swap" : "Upload photo"}
+            </span>
+          </button>
+
+          {customUserPhoto && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                dispatch(setCustomUserPhoto(null));
+                toast.info("Removed your uploaded photo from this session.");
+              }}
+              aria-label="Remove uploaded photo"
+              title="Remove uploaded photo"
+              className="absolute -top-1.5 -right-1.5 size-5 rounded-full bg-stone-900 dark:bg-white text-white dark:text-stone-900 flex items-center justify-center shadow-sm hover:bg-rose-600 hover:text-white transition cursor-pointer"
+            >
+              <XMarkIcon className="size-3 stroke-3" aria-hidden="true" />
+            </button>
+          )}
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={handlePhotoUpload}
+            className="hidden"
+          />
+        </div>
       </div>
+
+      {/* Privacy & Change Photo Bar when using personal photo */}
+      {useCustomPhoto && customUserPhoto && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-stone-50 dark:bg-neutral-800/60 border border-stone-200/80 dark:border-neutral-700/80 text-[11px] text-stone-600 dark:text-neutral-300">
+          <span className="flex items-center gap-1.5">
+            <ShieldCheckIcon className="size-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+            <span>Private session only — your photo is never saved to our database.</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="font-bold text-orange-600 dark:text-orange-400 hover:underline cursor-pointer flex items-center gap-1"
+          >
+            <SparklesIcon className="size-3.5" aria-hidden="true" />
+            <span>Change Photo</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

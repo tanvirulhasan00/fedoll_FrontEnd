@@ -10,8 +10,10 @@ import {
   isProductCompatibleWithAvatar,
   inferTryOnCategory,
   getVariantImages,
+  ALL_TRYON_CATEGORIES,
   type AvatarType,
   type SelectedLookItem,
+  type SelectedLookItemsMap,
   type SavedLook,
   fetchUserSavedLooksFromFirestore,
   saveUserLookToFirestore,
@@ -19,16 +21,11 @@ import {
   getLocalSavedLooks,
 } from "~/firebase";
 
-const LOCAL_STORAGE_SELECTIONS_KEY = "fedoll_trial_room_selections_v3";
+const LOCAL_STORAGE_SELECTIONS_KEY = "fedoll_trial_room_selections_v4";
 
 interface SavedSelections {
   avatar: AvatarType;
-  items: {
-    clothing?: SelectedLookItem;
-    shoes?: SelectedLookItem;
-    glasses?: SelectedLookItem;
-    cap?: SelectedLookItem;
-  };
+  items: SelectedLookItemsMap;
 }
 
 const loadInitialSelections = (): SavedSelections => {
@@ -48,49 +45,66 @@ const loadInitialSelections = (): SavedSelections => {
   }
 };
 
-const persistSelections = (avatar: AvatarType, items: SavedSelections["items"]) => {
+const persistSelections = (avatar: AvatarType, items: SelectedLookItemsMap) => {
   if (typeof window === "undefined") return;
   try {
+    const compact: SelectedLookItemsMap = {};
+    for (const cat of ALL_TRYON_CATEGORIES) {
+      const it = items[cat];
+      if (!it) continue;
+      compact[cat] = {
+        ...it,
+        customOverlayUrl:
+          it.customOverlayUrl && !it.customOverlayUrl.startsWith("data:")
+            ? it.customOverlayUrl
+            : undefined,
+      };
+    }
     localStorage.setItem(
       LOCAL_STORAGE_SELECTIONS_KEY,
-      JSON.stringify({ avatar, items })
+      JSON.stringify({ avatar, items: compact })
     );
   } catch {
-    // ignore
+    // ignore storage quota failures
   }
 };
 
-export type CameraViewPreset = "full" | "torso" | "head" | "shoes";
+export type CameraViewPreset = "full" | "head" | "torso" | "bottoms" | "shoes";
+export type StudioBackdropTheme = "light" | "warm" | "dark";
+export type TrialRoomViewMode = "2d" | "ai";
+export type OutfitFitStyle = "slim" | "regular" | "relaxed";
 
 export interface FitAdjustment {
-  x: number; // percentage shift (-15..15)
-  y: number; // percentage shift (-15..15)
-  scale: number; // scale multiplier (0.75..1.35)
+  x: number; // percentage shift (-18..18)
+  y: number; // percentage shift (-18..18)
+  scale: number; // scale multiplier (0.7..1.4)
 }
 
-export type OverlayFitMode = "studio" | "photo";
+export interface AiTryOnRenderEntry {
+  imageDataUrl: string;
+  modelUsed: string;
+  dressedItemsCount: number;
+  createdAt: number;
+}
 
 export interface TrialRoomState {
   currentAvatar: AvatarType;
+  useCustomPhoto: boolean;
+  customUserPhoto: string | null; // Kept strictly in memory (never written to localStorage/DB)
   activeCategory: TryOnCategory;
   searchQuery: string;
   zoomLevel: number;
   viewPreset: CameraViewPreset;
-  hotspotsVisible: boolean;
   isFullscreen: boolean;
-  studioTheme: "light" | "dark";
-  selectedItems: {
-    clothing?: SelectedLookItem;
-    shoes?: SelectedLookItem;
-    glasses?: SelectedLookItem;
-    cap?: SelectedLookItem;
-  };
+  studioTheme: StudioBackdropTheme;
+  viewMode: TrialRoomViewMode;
+  fitStyle: OutfitFitStyle;
+  topTucked: boolean;
+  selectedItems: SelectedLookItemsMap;
   fitAdjustments: {
     [key in TryOnCategory]?: FitAdjustment;
   };
-  fitModes: {
-    [key in TryOnCategory]?: OverlayFitMode;
-  };
+  aiRenderCache: Record<string, AiTryOnRenderEntry>;
   removedItemNotice: string | null;
   savedLooks: SavedLook[];
   loadingSavedLooks: boolean;
@@ -102,16 +116,20 @@ const initialSaved = loadInitialSelections();
 
 const initialState: TrialRoomState = {
   currentAvatar: initialSaved.avatar,
+  useCustomPhoto: false,
+  customUserPhoto: null,
   activeCategory: "clothing",
   searchQuery: "",
   zoomLevel: 1.0,
   viewPreset: "full",
-  hotspotsVisible: false,
   isFullscreen: false,
   studioTheme: "light",
+  viewMode: "2d",
+  fitStyle: "regular",
+  topTucked: false,
   selectedItems: initialSaved.items,
   fitAdjustments: {},
-  fitModes: {},
+  aiRenderCache: {},
   removedItemNotice: null,
   savedLooks: [],
   loadingSavedLooks: false,
@@ -166,15 +184,14 @@ export const trialRoomSlice = createSlice({
   reducers: {
     setAvatar: (state, action: PayloadAction<AvatarType>) => {
       const newAvatar = action.payload;
-      const previousAvatar = state.currentAvatar;
-      if (newAvatar === previousAvatar) return;
+      state.useCustomPhoto = false;
+      if (newAvatar === state.currentAvatar) return;
 
       state.currentAvatar = newAvatar;
       const removedNames: string[] = [];
-      const updatedItems = { ...state.selectedItems };
+      const updatedItems: SelectedLookItemsMap = { ...state.selectedItems };
 
-      const categories: TryOnCategory[] = ["clothing", "shoes", "glasses", "cap"];
-      for (const cat of categories) {
+      for (const cat of ALL_TRYON_CATEGORIES) {
         const item = updatedItems[cat];
         if (item && item.product) {
           const isCompatible = isProductCompatibleWithAvatar(
@@ -189,13 +206,30 @@ export const trialRoomSlice = createSlice({
       }
 
       state.selectedItems = updatedItems;
-      if (removedNames.length > 0) {
-        state.removedItemNotice = `${removedNames.join(", ")} removed: incompatible with ${newAvatar} model.`;
-      } else {
-        state.removedItemNotice = null;
-      }
+      state.removedItemNotice =
+        removedNames.length > 0
+          ? `${removedNames.join(", ")} removed: incompatible with ${newAvatar} model.`
+          : null;
 
       persistSelections(newAvatar, updatedItems);
+    },
+
+    setCustomUserPhoto: (state, action: PayloadAction<string | null>) => {
+      state.customUserPhoto = action.payload;
+      if (action.payload) {
+        state.useCustomPhoto = true;
+        state.viewMode = "ai";
+      } else {
+        state.useCustomPhoto = false;
+      }
+    },
+
+    setUseCustomPhoto: (state, action: PayloadAction<boolean>) => {
+      if (action.payload && !state.customUserPhoto) return;
+      state.useCustomPhoto = action.payload;
+      if (action.payload) {
+        state.viewMode = "ai";
+      }
     },
 
     clearRemovedItemNotice: (state) => {
@@ -214,13 +248,11 @@ export const trialRoomSlice = createSlice({
       const { product, color, size } = action.payload;
       const category = action.payload.category || inferTryOnCategory(product);
 
-      // Resolve preferred color and size
       const chosenColor =
         color || (product.colors && product.colors.length > 0 ? product.colors[0].name : undefined);
       const chosenSize =
         size || (product.sizes && product.sizes.length > 0 ? product.sizes[0] : undefined);
 
-      // Resolve display image
       const variantImages = getVariantImages(product, chosenColor);
       const displayImage =
         variantImages.length > 0
@@ -238,8 +270,6 @@ export const trialRoomSlice = createSlice({
         image: displayImage,
       };
       delete state.fitAdjustments[category];
-      delete state.fitModes[category];
-
       persistSelections(state.currentAvatar, state.selectedItems);
     },
 
@@ -272,14 +302,12 @@ export const trialRoomSlice = createSlice({
         selectedSize: newSize,
         image: displayImage,
       };
-
       persistSelections(state.currentAvatar, state.selectedItems);
     },
 
     removeItem: (state, action: PayloadAction<TryOnCategory>) => {
       delete state.selectedItems[action.payload];
       delete state.fitAdjustments[action.payload];
-      delete state.fitModes[action.payload];
       persistSelections(state.currentAvatar, state.selectedItems);
     },
 
@@ -290,7 +318,6 @@ export const trialRoomSlice = createSlice({
       const item = state.selectedItems[action.payload.category];
       if (item) {
         item.customOverlayUrl = action.payload.overlayUrl;
-        persistSelections(state.currentAvatar, state.selectedItems);
       }
     },
 
@@ -306,11 +333,11 @@ export const trialRoomSlice = createSlice({
       const { category, x, y, scale } = action.payload;
       const prev = state.fitAdjustments[category] || { x: 0, y: 0, scale: 1 };
       state.fitAdjustments[category] = {
-        x: x !== undefined ? Math.min(18, Math.max(-18, Number(x.toFixed(1)))) : prev.x,
-        y: y !== undefined ? Math.min(18, Math.max(-18, Number(y.toFixed(1)))) : prev.y,
+        x: x !== undefined ? Math.min(20, Math.max(-20, Number(x.toFixed(1)))) : prev.x,
+        y: y !== undefined ? Math.min(20, Math.max(-20, Number(y.toFixed(1)))) : prev.y,
         scale:
           scale !== undefined
-            ? Math.min(1.4, Math.max(0.7, Number(scale.toFixed(2))))
+            ? Math.min(1.45, Math.max(0.65, Number(scale.toFixed(2))))
             : prev.scale,
       };
     },
@@ -319,29 +346,53 @@ export const trialRoomSlice = createSlice({
       delete state.fitAdjustments[action.payload];
     },
 
-    setItemFitMode: (
-      state,
-      action: PayloadAction<{ category: TryOnCategory; mode: OverlayFitMode }>
-    ) => {
-      state.fitModes[action.payload.category] = action.payload.mode;
+    setStudioTheme: (state, action: PayloadAction<StudioBackdropTheme>) => {
+      state.studioTheme = action.payload;
     },
 
-    setStudioTheme: (state, action: PayloadAction<"light" | "dark">) => {
-      state.studioTheme = action.payload;
+    setViewMode: (state, action: PayloadAction<TrialRoomViewMode>) => {
+      state.viewMode = action.payload;
+    },
+
+    setFitStyle: (state, action: PayloadAction<OutfitFitStyle>) => {
+      state.fitStyle = action.payload;
+    },
+
+    toggleTopTucked: (state) => {
+      state.topTucked = !state.topTucked;
+    },
+
+    cacheAiRender: (
+      state,
+      action: PayloadAction<{ key: string; entry: AiTryOnRenderEntry }>
+    ) => {
+      // Keep max 12 cached renders in memory to protect browser RAM
+      const keys = Object.keys(state.aiRenderCache);
+      if (keys.length >= 12) {
+        const oldestKey = keys.sort(
+          (a, b) => state.aiRenderCache[a].createdAt - state.aiRenderCache[b].createdAt
+        )[0];
+        if (oldestKey) delete state.aiRenderCache[oldestKey];
+      }
+      state.aiRenderCache[action.payload.key] = action.payload.entry;
     },
 
     clearLook: (state) => {
       state.selectedItems = {};
       state.fitAdjustments = {};
-      state.fitModes = {};
       state.removedItemNotice = null;
+      if (!state.useCustomPhoto) {
+        state.viewMode = "2d";
+      }
       persistSelections(state.currentAvatar, {});
     },
 
     loadSavedLook: (state, action: PayloadAction<SavedLook>) => {
       const look = action.payload;
       state.currentAvatar = look.avatarType || "male";
+      state.useCustomPhoto = false;
       state.selectedItems = look.items || {};
+      state.fitAdjustments = {};
       state.savedLooksModalOpen = false;
       state.removedItemNotice = null;
       persistSelections(state.currentAvatar, state.selectedItems);
@@ -381,19 +432,11 @@ export const trialRoomSlice = createSlice({
 
     setViewPreset: (state, action: PayloadAction<CameraViewPreset>) => {
       state.viewPreset = action.payload;
-      // Also adjust zoom level according to preset
       if (action.payload === "full") state.zoomLevel = 1.0;
       else if (action.payload === "torso") state.zoomLevel = 1.35;
-      else if (action.payload === "head") state.zoomLevel = 1.6;
-      else if (action.payload === "shoes") state.zoomLevel = 1.45;
-    },
-
-    toggleHotspots: (state) => {
-      state.hotspotsVisible = !state.hotspotsVisible;
-    },
-
-    setHotspotsVisible: (state, action: PayloadAction<boolean>) => {
-      state.hotspotsVisible = action.payload;
+      else if (action.payload === "bottoms") state.zoomLevel = 1.35;
+      else if (action.payload === "head") state.zoomLevel = 1.65;
+      else if (action.payload === "shoes") state.zoomLevel = 1.5;
     },
 
     setSavedLooksModalOpen: (state, action: PayloadAction<boolean>) => {
@@ -406,7 +449,6 @@ export const trialRoomSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      // fetchSavedLooks
       .addCase(fetchSavedLooks.pending, (state) => {
         state.loadingSavedLooks = true;
       })
@@ -417,14 +459,12 @@ export const trialRoomSlice = createSlice({
       .addCase(fetchSavedLooks.rejected, (state) => {
         state.loadingSavedLooks = false;
       })
-      // saveCurrentLook
       .addCase(saveCurrentLook.fulfilled, (state, action) => {
         state.savedLooks = [
           action.payload,
           ...state.savedLooks.filter((l) => l.id !== action.payload.id),
         ];
       })
-      // deleteSavedLook
       .addCase(deleteSavedLook.fulfilled, (state, action) => {
         state.savedLooks = state.savedLooks.filter((l) => l.id !== action.payload);
       });
@@ -433,6 +473,8 @@ export const trialRoomSlice = createSlice({
 
 export const {
   setAvatar,
+  setCustomUserPhoto,
+  setUseCustomPhoto,
   clearRemovedItemNotice,
   selectItem,
   updateSelectedItemVariant,
@@ -440,8 +482,11 @@ export const {
   setItemOverlay,
   adjustItemFit,
   resetItemFit,
-  setItemFitMode,
   setStudioTheme,
+  setViewMode,
+  setFitStyle,
+  toggleTopTucked,
+  cacheAiRender,
   clearLook,
   loadSavedLook,
   setActiveCategory,
@@ -455,8 +500,6 @@ export const {
   setSavedLooksModalOpen,
   setMobileDrawerOpen,
   setViewPreset,
-  toggleHotspots,
-  setHotspotsVisible,
 } = trialRoomSlice.actions;
 
 export default trialRoomSlice.reducer;
