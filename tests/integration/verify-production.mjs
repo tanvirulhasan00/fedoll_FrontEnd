@@ -107,6 +107,7 @@ async function run() {
         ["/contact", "/contact-us"],
         ["/privacy", "/privacy-policy"],
         ["/terms", "/terms-of-service"],
+        ["/security", "/security-compliance"],
         ["/returns", "/returns-and-exchanges"],
         ["/product/test-item", "/products/test-item"],
         ["/dashboard", "/admin"],
@@ -117,6 +118,17 @@ async function run() {
         assert.equal(res.status, 301, `${from} expected 301, got ${res.status}`);
         assert.equal(res.headers.get("location"), to);
       }
+
+      // Also verify React Router Single Fetch `.data?_routes=...` client navigation redirects cleanly
+      const singleFetchRes = await fetch(
+        `${BASE_URL}/security.data?_routes=redirect-security`,
+        { redirect: "manual" }
+      );
+      const sfBody = await singleFetchRes.text();
+      assert.ok(
+        sfBody.includes("/security-compliance") && !sfBody.includes("_routes=redirect-security"),
+        `Single Fetch redirect should target /security-compliance cleanly, got: ${sfBody.slice(0, 200)}`
+      );
     });
 
     await check("Privileged & Guest APIs enforce auth, HMAC tokens, and input validation", async () => {

@@ -277,7 +277,7 @@ export default function TermsOfServicePage() {
               <div className="pt-2 border-t border-stone-800 flex items-center justify-between text-xs text-stone-400">
                 <span>SilkenDrift International Ltd. | Registered in Bangladesh</span>
                 <Link
-                  to="/security"
+                  to="/security-compliance"
                   className="text-orange-400 hover:underline flex items-center gap-1 font-semibold"
                 >
                   <span>Explore Security &amp; Compliance</span>

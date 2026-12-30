@@ -19,19 +19,29 @@ const STATIC_REDIRECTS: Record<string, string> = {
 /**
  * Issues true HTTP 301 Permanent Redirects for legacy & duplicate URL aliases
  * so search engines index a single canonical URL per page.
+ *
+ * Handles both direct SSR requests (`/security`) and React Router Single Fetch
+ * client navigations (`/security.data?_routes=redirect-security`).
  */
 export async function loader({ request, params }: LoaderFunctionArgs) {
   const url = new URL(request.url);
-  const path = url.pathname.replace(/\/+$/, "") || "/";
-  const qs = url.search || "";
+  // Strip React Router Single Fetch `.data` suffix if present
+  const cleanPath =
+    url.pathname.replace(/\.data$/i, "").replace(/\/+$/, "") || "/";
 
-  if (path.startsWith("/product/") && params.id) {
-    return redirect(`/products/${encodeURIComponent(params.id)}${qs}`, {
+  // Preserve real user query params while stripping React Router internal `_routes`
+  const forwardParams = new URLSearchParams(url.searchParams);
+  forwardParams.delete("_routes");
+  const qs = forwardParams.toString() ? `?${forwardParams.toString()}` : "";
+
+  if (cleanPath.startsWith("/product/") && params.id) {
+    const cleanId = params.id.replace(/\.data$/i, "");
+    return redirect(`/products/${encodeURIComponent(cleanId)}${qs}`, {
       status: 301,
     });
   }
 
-  const target = STATIC_REDIRECTS[path.toLowerCase()];
+  const target = STATIC_REDIRECTS[cleanPath.toLowerCase()];
   if (target) {
     return redirect(`${target}${qs}`, { status: 301 });
   }

@@ -518,7 +518,7 @@ const Footer = () => {
               Terms of Service
             </Link>
             <span className="text-stone-300 dark:text-neutral-700">•</span>
-            <Link to="/security" prefetch="intent" className="hover:text-orange-600 dark:hover:text-orange-400 transition-colors">
+            <Link to="/security-compliance" prefetch="intent" className="hover:text-orange-600 dark:hover:text-orange-400 transition-colors">
               Security &amp; Compliance
             </Link>
           </div>
