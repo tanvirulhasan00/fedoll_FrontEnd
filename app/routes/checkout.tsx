@@ -6,6 +6,7 @@ import Header from "~/components/main/Home/Header";
 import Footer from "~/components/main/Home/Footer";
 import { useAppDispatch, useAppSelector } from "~/redux/hooks/hook";
 import { clearCart, openCart } from "~/redux/features/cart/cartSlice";
+import { trackBeginCheckout, trackPurchase } from "~/lib/analytics";
 import { updateUserProfile, setUser } from "~/redux/features/auth/authSlice";
 import {
   createOrderInFirestore,
@@ -53,6 +54,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { toast } from "sonner";
 import { Spinner } from "~/components/ui/spinner";
+import { getAuthHeaders } from "~/lib/authHeaders";
 
 export function meta({}: Route.MetaArgs) {
   return [
@@ -133,20 +135,65 @@ export default function CheckoutPage() {
   const [authRememberMe, setAuthRememberMe] = useState(true);
   const [authLoading, setAuthLoading] = useState(false);
 
+  // Optional Sign-In collapsible state (guests can check out directly without signup!)
+  const [showOptionalSignIn, setShowOptionalSignIn] = useState(false);
+
   // Order Submission State
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [completedOrder, setCompletedOrder] = useState<Order | null>(null);
 
-  // Check URL parameters for bKash return callback
+  // Persist guest order lookup locally so guest buyers can 1-click re-track later
+  const rememberGuestOrder = (ord: Order) => {
+    if (typeof window === "undefined") return;
+    try {
+      const key = "silkendrift_guest_orders";
+      const prev = JSON.parse(localStorage.getItem(key) || "[]");
+      const list = Array.isArray(prev) ? prev : [];
+      const entry = {
+        orderNumber: ord.orderNumber,
+        phone: ord.customerPhone || ord.shippingAddress?.phoneNumber || "",
+        totalAmount: ord.totalAmount,
+        createdAt: ord.createdAt || new Date().toISOString(),
+      };
+      const merged = [
+        entry,
+        ...list.filter((x: any) => x?.orderNumber !== entry.orderNumber),
+      ].slice(0, 10);
+      localStorage.setItem(key, JSON.stringify(merged));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  // Check URL parameters for bKash return callback (supports BOTH Guests via HMAC `rt` token & signed-in users)
   useEffect(() => {
     const paymentStatus = searchParams.get("paymentStatus");
     const orderId = searchParams.get("orderId");
+    const receiptToken = searchParams.get("rt");
     const trxID = searchParams.get("trxID");
     const reason = searchParams.get("reason");
 
     if (orderId && paymentStatus === "success") {
-      getOrderById(orderId).then((ord) => {
+      const loadVerifiedOrder = async (): Promise<Order | null> => {
+        if (receiptToken) {
+          try {
+            const res = await fetch(
+              `/api/orders/receipt?orderId=${encodeURIComponent(orderId)}&rt=${encodeURIComponent(receiptToken)}`
+            );
+            if (res.ok) {
+              const payload = await res.json();
+              if (payload?.order) return payload.order as Order;
+            }
+          } catch {
+            // fall through to authenticated Firestore lookup
+          }
+        }
+        return getOrderById(orderId);
+      };
+
+      loadVerifiedOrder().then((ord) => {
         if (ord) {
+          rememberGuestOrder(ord);
           setCompletedOrder(ord);
           dispatch(clearCart());
           toast.success(
@@ -156,7 +203,7 @@ export default function CheckoutPage() {
       });
     } else if (paymentStatus === "cancelled") {
       toast.info(
-        "bKash payment was cancelled. Your order remains pending. You can retry with bKash or pay via Cash on Delivery."
+        "bKash payment was cancelled. Your reserved items were released. You can retry with bKash or choose Cash on Delivery."
       );
     } else if (paymentStatus === "failed") {
       toast.error(
@@ -175,7 +222,9 @@ export default function CheckoutPage() {
   // Check for remembered email from localStorage
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const remembered = localStorage.getItem("fedoll_remembered_email");
+      const remembered =
+        localStorage.getItem("silkendrift_remembered_email") ||
+        localStorage.getItem("fedoll_remembered_email");
       if (remembered) {
         setAuthEmail(remembered);
         setAuthRememberMe(true);
@@ -183,21 +232,15 @@ export default function CheckoutPage() {
     }
   }, []);
 
-  // Load Shipping and Coupon settings from Firestore
+  // Load Shipping settings from Firestore (coupons are verified server-side via /api/coupons/validate)
   useEffect(() => {
-    async function loadLogisticsData() {
-      try {
-        const [shipSettings, availableCoupons] = await Promise.all([
-          fetchShippingSettings(),
-          fetchCouponsFromFirestore(),
-        ]);
+    fetchShippingSettings()
+      .then((shipSettings) => {
         if (shipSettings) setShippingSettings(shipSettings);
-        if (availableCoupons) setCoupons(availableCoupons);
-      } catch (err) {
-        console.warn("Error fetching checkout logistics:", err);
-      }
-    }
-    loadLogisticsData();
+      })
+      .catch((err) => {
+        console.warn("Error fetching checkout shipping settings:", err);
+      });
   }, []);
 
   // Pre-fill fields when customer profile loads
@@ -275,8 +318,8 @@ export default function CheckoutPage() {
     totalAmount - discountAmount + standardDeliveryFee
   );
 
-  // Handle Apply Coupon
-  const handleApplyCoupon = (e: React.FormEvent) => {
+  // Handle Apply Coupon (server-verified against live Firestore coupons — zero hardcoded client codes)
+  const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanCode = promoCodeInput.trim().toUpperCase();
     if (!cleanCode) {
@@ -285,101 +328,36 @@ export default function CheckoutPage() {
     }
 
     setApplyingCoupon(true);
-    setTimeout(() => {
-      // 1. Check live Firestore coupons
-      const match = coupons.find(
-        (c) => c.code.toUpperCase() === cleanCode && c.active
-      );
+    try {
+      const res = await fetch("/api/coupons/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: cleanCode, subtotal: totalAmount }),
+      });
+      const data = await res.json();
 
-      if (match) {
-        if (match.minSpend && totalAmount < match.minSpend) {
-          toast.error(
-            `Coupon "${cleanCode}" requires a minimum spend of ৳${match.minSpend.toLocaleString()}.`
-          );
-          setApplyingCoupon(false);
-          return;
-        }
-        setAppliedCoupon(match);
-        if (match.discountType === "free_shipping") {
-          toast.success(`🎉 Voucher "${cleanCode}" applied! 100% Free Courier Delivery activated.`);
-        } else if (match.discountType === "shipping_discount") {
-          toast.success(`🎉 Voucher "${cleanCode}" applied! ৳${match.discountAmount} off delivery charges.`);
-        } else if (match.discountType === "fixed_amount") {
-          toast.success(`🎉 Voucher "${cleanCode}" applied! ৳${match.discountAmount} discount activated.`);
-        } else {
-          toast.success(`🎉 Voucher "${cleanCode}" applied! ${match.discountPercent}% discount activated.`);
-        }
-        setPromoCodeInput("");
-        setApplyingCoupon(false);
+      if (!res.ok || !data?.success || !data?.coupon) {
+        toast.error(data?.error || `Invalid or expired promo code "${cleanCode}".`);
         return;
       }
 
-      // 2. Predefined fallback codes
-      if (cleanCode === "FREEDELIVERY") {
-        setAppliedCoupon({
-          id: "coup-free-delivery",
-          code: "FREEDELIVERY",
-          discountType: "free_shipping",
-          discountPercent: 0,
-          discountAmount: 0,
-          minSpend: 0,
-          description: "100% Free Courier Delivery nationwide",
-          active: true,
-          usedCount: 0,
-          expiresAt: "2026-12-31",
-        });
-        toast.success("🎉 FREEDELIVERY applied! 100% Free Courier Delivery activated.");
-        setPromoCodeInput("");
-      } else if (cleanCode === "SHIP50") {
-        setAppliedCoupon({
-          id: "coup-ship-50",
-          code: "SHIP50",
-          discountType: "shipping_discount",
-          discountPercent: 0,
-          discountAmount: 50,
-          minSpend: 0,
-          description: "৳50 off courier delivery charges",
-          active: true,
-          usedCount: 0,
-          expiresAt: "2026-12-31",
-        });
-        toast.success("🎉 SHIP50 applied! ৳50 off delivery charges.");
-        setPromoCodeInput("");
-      } else if (cleanCode === "SILKENDRIFT2026") {
-        setAppliedCoupon({
-          id: "fedoll-2026",
-          code: "SILKENDRIFT2026",
-          discountType: "percentage",
-          discountPercent: 15,
-          discountAmount: 0,
-          minSpend: 1500,
-          description: "15% off seasonal discount",
-          active: true,
-          usedCount: 0,
-          expiresAt: "2026-12-31",
-        });
-        toast.success("🎉 SILKENDRIFT2026 applied! 15% discount activated.");
-        setPromoCodeInput("");
-      } else if (cleanCode === "WELCOME10") {
-        setAppliedCoupon({
-          id: "welcome-10",
-          code: "WELCOME10",
-          discountType: "percentage",
-          discountPercent: 10,
-          discountAmount: 0,
-          minSpend: 1000,
-          description: "10% Welcome discount",
-          active: true,
-          usedCount: 0,
-          expiresAt: "2026-12-31",
-        });
-        toast.success("🎉 WELCOME10 applied! 10% discount activated.");
-        setPromoCodeInput("");
+      const match: CouponItem = data.coupon;
+      setAppliedCoupon(match);
+      if (match.discountType === "free_shipping") {
+        toast.success(`Voucher "${cleanCode}" applied! 100% Free Courier Delivery activated.`);
+      } else if (match.discountType === "shipping_discount") {
+        toast.success(`Voucher "${cleanCode}" applied! ৳${match.discountAmount} off delivery charges.`);
+      } else if (match.discountType === "fixed_amount") {
+        toast.success(`Voucher "${cleanCode}" applied! ৳${match.discountAmount} discount activated.`);
       } else {
-        toast.error(`Invalid promo code "${cleanCode}". Try FREEDELIVERY, SHIP50, or SILKENDRIFT2026.`);
+        toast.success(`Voucher "${cleanCode}" applied! ${match.discountPercent}% discount activated.`);
       }
+      setPromoCodeInput("");
+    } catch {
+      toast.error("Could not validate promo code right now. Please try again.");
+    } finally {
       setApplyingCoupon(false);
-    }, 300);
+    }
   };
 
   const handleRemoveCoupon = () => {
@@ -492,61 +470,84 @@ export default function CheckoutPage() {
     }
   };
 
-  // Handle Place Order
+  // Handle Place Order (Server-authoritative transactional checkout — supports Guest & Signed-in shoppers!)
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    // Strict role check: registered customer required
-    if (!isAuthenticated || !user) {
-      toast.error("Role-Based Shopping: Please sign in or register as a customer to place your order.");
-      window.scrollTo({ top: 120, behavior: "smooth" });
-      return;
-    }
 
     if (!fullName.trim()) {
       toast.error("Please enter the recipient full name.");
       return;
     }
 
-    const cleanPhone = phoneNumber.trim();
-    if (!cleanPhone || cleanPhone.length < 10) {
-      toast.error("Please enter a valid 11-digit mobile phone number for courier delivery.");
+    const cleanPhone = phoneNumber.replace(/[\s\-()]/g, "").trim();
+    if (!/^(?:\+?88)?01[3-9]\d{8}$/.test(cleanPhone)) {
+      toast.error("Please enter a valid 11-digit Bangladesh mobile number (e.g. 017XXXXXXXX).");
       return;
     }
 
-    if (!streetAddress.trim()) {
+    if (!streetAddress.trim() || streetAddress.trim().length < 5) {
       toast.error("Please enter the complete delivery street address.");
       return;
     }
 
+    const safePaymentMethod: "cod" | "bkash" = paymentMethod === "bkash" ? "bkash" : "cod";
+
     setIsSubmitting(true);
     try {
-      const newOrder = await createOrderInFirestore({
-        userId: user.uid,
-        customerName: fullName.trim(),
-        customerEmail: user.email || emailAddress.trim() || "",
-        customerPhone: cleanPhone,
-        shippingAddress: {
-          fullName: fullName.trim(),
-          phoneNumber: cleanPhone,
+      const headers = await getAuthHeaders();
+      const checkoutItems = items.map((it) => {
+        const rawId = String(it.productId || it.id);
+        return {
+          productId: rawId,
+          cartItemId: String(it.id),
+          quantity: it.quantity,
+          size: it.size,
+          color: it.color,
+        };
+      });
+
+      if (safePaymentMethod === "bkash") {
+        toast.loading("Securing order & connecting to bKash Gateway...", { id: "bkash-init" });
+      }
+
+      trackBeginCheckout(
+        items.map((it) => ({
+          id: String(it.productId || it.id),
+          name: it.name,
+          price: it.price,
+          quantity: it.quantity,
+          variant: [it.color, it.size].filter(Boolean).join(" / ") || undefined,
+        })),
+        finalTotalAmount,
+        appliedCoupon?.code
+      );
+
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          customerName: fullName.trim(),
+          customerPhone: cleanPhone,
+          customerEmail: user?.email || emailAddress.trim() || "",
           streetAddress: streetAddress.trim(),
           city: cityThana.trim() || district,
           district: district.trim(),
-          notes: deliveryNotes.trim() || undefined,
-        },
-        items,
-        totalQuantity,
-        subtotal: totalAmount,
-        discount: discountAmount,
-        shippingFee: standardDeliveryFee,
-        totalAmount: finalTotalAmount,
-        paymentMethod,
-        paymentStatus: paymentMethod === "cod" ? "pending" : (paymentMethod === "bkash" ? "pending" : "paid"),
-        notes: deliveryNotes.trim(),
+          notes: deliveryNotes.trim(),
+          paymentMethod: safePaymentMethod,
+          couponCode: appliedCoupon?.code || undefined,
+          items: checkoutItems,
+        }),
       });
 
-      // Save as default in customer profile if requested
-      if (saveAsDefault && user.uid) {
+      toast.dismiss("bkash-init");
+      const data = await res.json();
+
+      if (!res.ok || !data?.success || !data?.order) {
+        throw new Error(data?.error || "Could not complete checkout. Please review your bag and retry.");
+      }
+
+      // Save address to signed-in customer profile if requested
+      if (saveAsDefault && isAuthenticated && user?.uid) {
         const addressData = {
           street: streetAddress.trim(),
           city: cityThana.trim() || district,
@@ -570,54 +571,34 @@ export default function CheckoutPage() {
         }
       }
 
-      // If customer chose bKash, initiate official bKash Tokenized Checkout
-      if (paymentMethod === "bkash") {
-        toast.loading("Connecting to bKash Gateway...", { id: "bkash-init" });
-        try {
-          const res = await fetch("/api/bkash/create-payment", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              orderId: newOrder.id,
-              orderNumber: newOrder.orderNumber,
-              amount: newOrder.totalAmount,
-              payerReference: cleanPhone,
-            }),
-          });
-
-          const data = await res.json();
-          toast.dismiss("bkash-init");
-
-          if (data.success && data.bkashURL) {
-            dispatch(clearCart());
-            // Redirect customer directly to bKash Hosted PGW
-            window.location.href = data.bkashURL;
-            return;
-          } else {
-            throw new Error(data.error || "Failed to initiate bKash payment window.");
-          }
-        } catch (bkashErr: any) {
-          toast.dismiss("bkash-init");
-          toast.error(
-            bkashErr?.message || "Could not connect to bKash. You can retry or choose Cash on Delivery."
-          );
-          setIsSubmitting(false);
-          return;
-        }
+      if (safePaymentMethod === "bkash" && data.bkashURL) {
+        dispatch(clearCart());
+        window.location.href = data.bkashURL;
+        return;
       }
 
-      // Record COD payment in payments table
-      try {
-        await recordCodPaymentInitiated(newOrder);
-      } catch (payErr) {
-        console.warn("Could not record COD payment:", payErr);
-      }
+      const placedOrder = data.order as Order;
+      rememberGuestOrder(placedOrder);
+      trackPurchase({
+        orderId: placedOrder.orderNumber || placedOrder.id,
+        value: placedOrder.totalAmount,
+        shipping: placedOrder.shippingFee,
+        coupon: appliedCoupon?.code,
+        items: placedOrder.items.map((it) => ({
+          id: String(it.productId || it.id),
+          name: it.name,
+          price: it.price,
+          quantity: it.quantity,
+          variant: [it.color, it.size].filter(Boolean).join(" / ") || undefined,
+        })),
+      });
 
-      setCompletedOrder(newOrder);
+      setCompletedOrder(placedOrder);
       dispatch(clearCart());
-      toast.success(`🎉 Order #${newOrder.orderNumber} placed successfully!`);
+      toast.success(`Order #${placedOrder.orderNumber} confirmed!`);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err: unknown) {
+      toast.dismiss("bkash-init");
       const error = err as Error;
       toast.error(error.message || "Failed to place order. Please try again.");
     } finally {
@@ -1328,19 +1309,28 @@ export default function CheckoutPage() {
               {/* Action Buttons */}
               <div className="print:hidden flex flex-col sm:flex-row gap-3 pt-4">
                 <Link
-                  to={`/track-order?tracking=${completedOrder.orderNumber}`}
+                  to={`/track-order?order=${encodeURIComponent(completedOrder.orderNumber)}&phone=${encodeURIComponent(completedOrder.customerPhone || completedOrder.shippingAddress?.phoneNumber || "")}`}
                   className="flex-1 py-3 px-4 rounded-xl bg-orange-600 hover:bg-orange-700 active:scale-98 text-white font-bold text-xs shadow-md flex items-center justify-center gap-2 transition cursor-pointer text-center"
                 >
                   <TruckIcon className="size-4" />
                   <span>Track Courier Live</span>
                 </Link>
 
-                <Link
-                  to="/profile?tab=orders"
-                  className="flex-1 py-3 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-gray-900 dark:text-white font-bold text-xs transition cursor-pointer text-center"
-                >
-                  <span>View in My Customer Profile</span>
-                </Link>
+                {isAuthenticated ? (
+                  <Link
+                    to="/profile?tab=orders"
+                    className="flex-1 py-3 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-gray-900 dark:text-white font-bold text-xs transition cursor-pointer text-center"
+                  >
+                    <span>View in My Customer Profile</span>
+                  </Link>
+                ) : (
+                  <Link
+                    to="/products"
+                    className="flex-1 py-3 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-gray-900 dark:text-white font-bold text-xs transition cursor-pointer text-center"
+                  >
+                    <span>Continue Shopping</span>
+                  </Link>
+                )}
 
                 <button
                   type="button"
@@ -1381,170 +1371,148 @@ export default function CheckoutPage() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               {/* LEFT COLUMN: CHECKOUT DETAILS & FORMS (7 COLS) */}
               <div className="lg:col-span-7 space-y-6">
-                {/* 1. ROLE-BASED ACCESS & ACCOUNT CARD */}
+                {/* 1. EXPRESS GUEST CHECKOUT OR OPTIONAL SIGN-IN BANNER */}
                 {!isAuthenticated || !user ? (
-                  <div className="p-6 rounded-3xl bg-white dark:bg-neutral-900 border border-stone-200/80 dark:border-neutral-800 shadow-xs space-y-5">
-                    <div className="flex items-start gap-3">
-                      <div className="size-10 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                        <LockClosedIcon className="size-5" />
+                  <div className="p-5 rounded-3xl bg-white dark:bg-neutral-900 border border-stone-200/80 dark:border-neutral-800 shadow-xs space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div className="size-10 rounded-2xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                          <ShieldCheckIcon className="size-5" />
+                        </div>
+                        <div>
+                          <h2 className="text-sm font-extrabold text-gray-900 dark:text-white">
+                            Express Guest Checkout Enabled
+                          </h2>
+                          <p className="text-xs text-gray-500 dark:text-neutral-400 mt-0.5 leading-relaxed">
+                            Order directly below using your mobile number — no account required. Returning customer? Sign in to auto-fill saved addresses.
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <h2 className="text-base font-bold text-gray-900 dark:text-white">
-                          Registered Customer Account Required
-                        </h2>
-                        <p className="text-xs text-gray-500 dark:text-neutral-400 mt-0.5 leading-relaxed">
-                          SilkenDrift operates a role-based shopping system. Only verified customer accounts can
-                          place orders and receive express courier dispatch with doorstep tracking.
-                        </p>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowOptionalSignIn((prev) => !prev)}
+                        className="px-3.5 py-2 rounded-xl border border-stone-300 dark:border-neutral-700 hover:bg-stone-50 dark:hover:bg-neutral-800 text-xs font-bold text-gray-800 dark:text-neutral-200 transition shrink-0 cursor-pointer"
+                      >
+                        {showOptionalSignIn ? "Hide Sign-In" : "Sign In / Register"}
+                      </button>
                     </div>
 
-                    {/* Quick Google Sign-In */}
-                    <button
-                      type="button"
-                      onClick={handleInlineGoogle}
-                      disabled={authLoading}
-                      className="w-full py-2.5 px-4 rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-stone-50 dark:hover:bg-neutral-700 text-xs font-bold text-gray-800 dark:text-neutral-200 transition flex items-center justify-center gap-2 shadow-2xs cursor-pointer disabled:opacity-50"
-                    >
-                      <svg className="size-4" viewBox="0 0 24 24">
-                        <path
-                          fill="#4285F4"
-                          d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                        />
-                        <path
-                          fill="#34A853"
-                          d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                        />
-                        <path
-                          fill="#FBBC05"
-                          d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                        />
-                        <path
-                          fill="#EA4335"
-                          d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                        />
-                      </svg>
-                      <span>1-Click Continue with Google</span>
-                    </button>
-
-                    <div className="relative flex items-center justify-center">
-                      <div className="border-t border-stone-200 dark:border-neutral-800 w-full" />
-                      <span className="bg-white dark:bg-neutral-900 px-3 text-[10px] text-gray-400 uppercase font-bold">
-                        Or use email
-                      </span>
-                    </div>
-
-                    {/* Inline Login / Register Tabs */}
-                    <div className="space-y-4">
-                      <div className="flex rounded-xl bg-stone-100 dark:bg-neutral-800 p-1 text-xs">
+                    {showOptionalSignIn && (
+                      <div className="pt-4 border-t border-stone-200 dark:border-neutral-800 space-y-4">
                         <button
                           type="button"
-                          onClick={() => setAuthTab("login")}
-                          className={`flex-1 py-1.5 rounded-lg font-bold transition cursor-pointer ${
-                            authTab === "login"
-                              ? "bg-white dark:bg-neutral-900 text-gray-900 dark:text-white shadow-xs"
-                              : "text-gray-500 hover:text-gray-900 dark:hover:text-white"
-                          }`}
+                          onClick={handleInlineGoogle}
+                          disabled={authLoading}
+                          className="w-full py-2.5 px-4 rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-stone-50 dark:hover:bg-neutral-700 text-xs font-bold text-gray-800 dark:text-neutral-200 transition flex items-center justify-center gap-2 shadow-2xs cursor-pointer disabled:opacity-50"
                         >
-                          Sign In
+                          <svg className="size-4" viewBox="0 0 24 24">
+                            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                          </svg>
+                          <span>1-Click Continue with Google</span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setAuthTab("signup")}
-                          className={`flex-1 py-1.5 rounded-lg font-bold transition cursor-pointer ${
-                            authTab === "signup"
-                              ? "bg-white dark:bg-neutral-900 text-gray-900 dark:text-white shadow-xs"
-                              : "text-gray-500 hover:text-gray-900 dark:hover:text-white"
-                          }`}
-                        >
-                          Register Customer Account
-                        </button>
-                      </div>
 
-                      {authTab === "login" ? (
-                        <form onSubmit={handleInlineLogin} className="space-y-3">
-                          <input
-                            type="email"
-                            required
-                            value={authEmail}
-                            onChange={(e) => setAuthEmail(e.target.value)}
-                            placeholder="Email address"
-                            className="w-full px-3.5 py-2 rounded-xl border border-stone-300 dark:border-neutral-700 bg-stone-50 dark:bg-neutral-800 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-orange-600"
-                          />
-                          <input
-                            type="password"
-                            required
-                            value={authPassword}
-                            onChange={(e) => setAuthPassword(e.target.value)}
-                            placeholder="Password"
-                            className="w-full px-3.5 py-2 rounded-xl border border-stone-300 dark:border-neutral-700 bg-stone-50 dark:bg-neutral-800 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-orange-600"
-                          />
-                          <div className="flex items-center justify-between text-xs pt-0.5">
-                            <label className="flex items-center gap-2 cursor-pointer select-none group">
+                        <div className="space-y-4">
+                          <div className="flex rounded-xl bg-stone-100 dark:bg-neutral-800 p-1 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => setAuthTab("login")}
+                              className={`flex-1 py-1.5 rounded-lg font-bold transition cursor-pointer ${
+                                authTab === "login"
+                                  ? "bg-white dark:bg-neutral-900 text-gray-900 dark:text-white shadow-xs"
+                                  : "text-gray-500 hover:text-gray-900 dark:hover:text-white"
+                              }`}
+                            >
+                              Sign In
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setAuthTab("signup")}
+                              className={`flex-1 py-1.5 rounded-lg font-bold transition cursor-pointer ${
+                                authTab === "signup"
+                                  ? "bg-white dark:bg-neutral-900 text-gray-900 dark:text-white shadow-xs"
+                                  : "text-gray-500 hover:text-gray-900 dark:hover:text-white"
+                              }`}
+                            >
+                              Create Account
+                            </button>
+                          </div>
+
+                          {authTab === "login" ? (
+                            <form onSubmit={handleInlineLogin} className="space-y-3">
                               <input
-                                type="checkbox"
-                                checked={authRememberMe}
-                                onChange={(e) => setAuthRememberMe(e.target.checked)}
-                                className="size-3.5 rounded border-stone-300 dark:border-neutral-700 text-orange-600 focus:ring-orange-500 dark:bg-neutral-800 transition cursor-pointer"
+                                type="email"
+                                required
+                                value={authEmail}
+                                onChange={(e) => setAuthEmail(e.target.value)}
+                                placeholder="Email address"
+                                className="w-full px-3.5 py-2 rounded-xl border border-stone-300 dark:border-neutral-700 bg-stone-50 dark:bg-neutral-800 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-orange-600"
                               />
-                              <span className="text-[11px] font-medium text-gray-600 dark:text-neutral-400 group-hover:text-gray-900 dark:group-hover:text-white transition">
-                                Remember me
-                              </span>
-                            </label>
-                          </div>
-                          <button
-                            type="submit"
-                            disabled={authLoading}
-                            className="w-full py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-md transition cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
-                          >
-                            {authLoading ? <Spinner className="size-4" /> : "Sign In & Continue"}
-                          </button>
-                        </form>
-                      ) : (
-                        <form onSubmit={handleInlineRegister} className="space-y-3">
-                          <input
-                            type="text"
-                            required
-                            value={authName}
-                            onChange={(e) => setAuthName(e.target.value)}
-                            placeholder="Full Name"
-                            className="w-full px-3.5 py-2 rounded-xl border border-stone-300 dark:border-neutral-700 bg-stone-50 dark:bg-neutral-800 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-orange-600"
-                          />
-                          <div className="grid grid-cols-2 gap-2">
-                            <input
-                              type="email"
-                              required
-                              value={authEmail}
-                              onChange={(e) => setAuthEmail(e.target.value)}
-                              placeholder="Email address"
-                              className="w-full px-3.5 py-2 rounded-xl border border-stone-300 dark:border-neutral-700 bg-stone-50 dark:bg-neutral-800 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-orange-600"
-                            />
-                            <input
-                              type="tel"
-                              value={authPhone}
-                              onChange={(e) => setAuthPhone(e.target.value)}
-                              placeholder="Phone (e.g. 017...)"
-                              className="w-full px-3.5 py-2 rounded-xl border border-stone-300 dark:border-neutral-700 bg-stone-50 dark:bg-neutral-800 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-orange-600"
-                            />
-                          </div>
-                          <input
-                            type="password"
-                            required
-                            value={authPassword}
-                            onChange={(e) => setAuthPassword(e.target.value)}
-                            placeholder="Set Password"
-                            className="w-full px-3.5 py-2 rounded-xl border border-stone-300 dark:border-neutral-700 bg-stone-50 dark:bg-neutral-800 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-orange-600"
-                          />
-                          <button
-                            type="submit"
-                            disabled={authLoading}
-                            className="w-full py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-md transition cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
-                          >
-                            {authLoading ? <Spinner className="size-4" /> : "Register & Continue"}
-                          </button>
-                        </form>
-                      )}
-                    </div>
+                              <input
+                                type="password"
+                                required
+                                value={authPassword}
+                                onChange={(e) => setAuthPassword(e.target.value)}
+                                placeholder="Password"
+                                className="w-full px-3.5 py-2 rounded-xl border border-stone-300 dark:border-neutral-700 bg-stone-50 dark:bg-neutral-800 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-orange-600"
+                              />
+                              <button
+                                type="submit"
+                                disabled={authLoading}
+                                className="w-full py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-md transition cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
+                              >
+                                {authLoading ? <Spinner className="size-4" /> : "Sign In & Auto-Fill"}
+                              </button>
+                            </form>
+                          ) : (
+                            <form onSubmit={handleInlineRegister} className="space-y-3">
+                              <input
+                                type="text"
+                                required
+                                value={authName}
+                                onChange={(e) => setAuthName(e.target.value)}
+                                placeholder="Full Name"
+                                className="w-full px-3.5 py-2 rounded-xl border border-stone-300 dark:border-neutral-700 bg-stone-50 dark:bg-neutral-800 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-orange-600"
+                              />
+                              <div className="grid grid-cols-2 gap-2">
+                                <input
+                                  type="email"
+                                  required
+                                  value={authEmail}
+                                  onChange={(e) => setAuthEmail(e.target.value)}
+                                  placeholder="Email address"
+                                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 dark:border-neutral-700 bg-stone-50 dark:bg-neutral-800 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-orange-600"
+                                />
+                                <input
+                                  type="tel"
+                                  value={authPhone}
+                                  onChange={(e) => setAuthPhone(e.target.value)}
+                                  placeholder="Phone (e.g. 017...)"
+                                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 dark:border-neutral-700 bg-stone-50 dark:bg-neutral-800 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-orange-600"
+                                />
+                              </div>
+                              <input
+                                type="password"
+                                required
+                                value={authPassword}
+                                onChange={(e) => setAuthPassword(e.target.value)}
+                                placeholder="Set Password"
+                                className="w-full px-3.5 py-2 rounded-xl border border-stone-300 dark:border-neutral-700 bg-stone-50 dark:bg-neutral-800 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-orange-600"
+                              />
+                              <button
+                                type="submit"
+                                disabled={authLoading}
+                                className="w-full py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-md transition cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
+                              >
+                                {authLoading ? <Spinner className="size-4" /> : "Register & Continue"}
+                              </button>
+                            </form>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   /* Verified Customer Indicator Bar */

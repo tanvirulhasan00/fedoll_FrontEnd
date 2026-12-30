@@ -1,0 +1,1269 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — SilkenDrift E-Commerce Platform
+// ===============================================================
+//
+// Authentication & Role-Based Access Control (RBAC):
+//   - Staff roles are stored exclusively as cryptographically verified
+//     Firebase Auth Custom Claims (`request.auth.token.role` in
+//     ['admin', 'manager', 'salesman']).
+//   - Users without a verified staff custom claim default to 'customer'.
+//   - Privileged operations (order creation, payment recording, staff
+//     account provisioning, custom claim management, counters, webhooks,
+//     audit logs, and payment gateway secrets) execute server-side via
+//     the Firebase Admin SDK.
+//
+// Collection: products/{productId}
+//   - Public storefront read; Manager/Admin create, update, delete.
+//   - Required fields: name (string, 1..240), price (number >= 0).
+//   - Optional bounded fields: id, category, categoryId, categoryPath,
+//     originalPrice, badge, rating (0..5), reviewCount, images (list <= 30),
+//     description (<= 10000), details (list <= 50), material, fit, care,
+//     sizes (list <= 30), colors (list <= 30), variants (list <= 200),
+//     isFeatured, isNewArrival, isBestSeller, inStock, stockCount, sku,
+//     tryOnEnabled, tryOnCategory, tryOnCompatibleAvatars (list <= 10),
+//     tryOnOverlay, tryOnPosition, tryOnOffset, tryOnScale, tryOnZIndex.
+//
+// Collections (Public CMS & Storefront Catalog Reference):
+//   - product_categories/{id}, featured_categories/{id}, hero_banners/{id},
+//     value_props/{id}, spotlight_banners/{id}, testimonials/{id},
+//     shipping_providers/{id}, blogs/{id}, about_page/{id},
+//     legal_policies/{id}, contact_page/{id}
+//   - Public read; Manager/Admin create, update, delete with type & size checks.
+//
+// Collection: store_settings/{docId}
+//   - store_settings/payment: DENY ALL client read & write (secrets are
+//     handled strictly server-side via firebase-admin / server env).
+//   - store_settings/payment_public: Public read; Admin write (strictly
+//     safe flags: bkashEnabled, codEnabled, codAdditionalFee, bkashSandbox,
+//     updatedAt).
+//   - store_settings/shipping: Public read; Manager/Admin write.
+//   - store_settings/general: Public read; Admin write.
+//   - Any other store_settings/{docId}: Admin read & write only.
+//
+// Collection: coupons/{couponId}
+//   - Single-document `get` allowed for Manager/Admin OR when active == true;
+//     `list` and `write` strictly Manager/Admin only.
+//   - Required fields: code (string, 2..64), active (bool), minSpend (number >= 0).
+//
+// Collection: users/{userId}
+//   - Contains PII (email, phoneNumber, deliveryAddress).
+//   - `get`: Owner or Staff; `list`: Staff only.
+//   - `create`: Owner only, role MUST be 'customer', uid == userId,
+//     no plaintext password fields (assignedPassword / temporaryPassword / password),
+//     displayName <= 120, email <= 254.
+//   - `update`: Owner (restricted to safe profile/wishlist fields; role, uid,
+//     createdAt immutable) OR Admin (uid, createdAt immutable; admin cannot
+//     mutate own role; plaintext password fields always forbidden).
+//   - `delete`: Admin only, preventing self-deletion (request.auth.uid != userId).
+//   - Subcollection users/{userId}/saved_looks/{lookId}:
+//     Owner or Admin read/write; validates name (string, 1..120), avatarType,
+//     bounded items map, totalPrice >= 0.
+//
+// Collection: wishlists/{userId}
+//   - Owner or Admin read/write; validates productIds (list, size <= 200).
+//
+// Collection: orders/{orderId}
+//   - `read`: Staff OR authenticated order owner (resource.data.userId == auth.uid).
+//   - `create`: DENIED from client (server-side /api/checkout via firebase-admin).
+//   - `update`:
+//     - Customer owner: ONLY when orderStatus in ['placed', 'confirmed'],
+//       ONLY modifying ['cancellationRequest', 'updatedAt'], with
+//       cancellationRequest.status == 'pending'.
+//     - Staff: fulfillment updates allowed; non-admin staff CANNOT mutate
+//       paymentStatus, paymentDetails, or bkashPaymentId on paid bKash orders
+//       (paymentMethod == 'bkash' && paymentStatus == 'paid') nor alter core
+//       pricing/order totals.
+//   - `delete`: Admin only.
+//
+// Collection: payments/{paymentId}
+//   - `read`: Manager/Admin OR authenticated owner (resource.data.userId == auth.uid).
+//   - `create`, `update`, `delete`: DENIED from client (immutable server ledger).
+//
+// Collection: stock_movements/{movementId}
+//   - `read`: Staff only.
+//   - `create`: Manager/Admin with validated productId, quantityDelta, type.
+//   - `update`, `delete`: DENIED (immutable audit ledger).
+//
+// Collection: return_requests/{ticketId}
+//   - `read`: Staff OR authenticated owner (resource.data.userId == auth.uid).
+//   - `create`: Signed-in owner with userId == auth.uid, status == 'pending',
+//     reason (string, 1..2000), and no staff-only resolution fields.
+//   - `update`: Staff only with full validation and immutable userId/createdAt.
+//   - `delete`: Admin only.
+//
+// Collection: reviews/{reviewId}
+//   - `read`: Public for published (or legacy statusless) reviews; Staff or
+//     review owner can read pending/hidden reviews.
+//   - `create`: Signed-in owner (userId == auth.uid), rating in 1..5,
+//     comment <= 2000, verifiedPurchase omitted or false, no forged adminReply.
+//   - `update`: Staff OR owner (strictly modifying ['rating', 'title',
+//     'comment', 'images', 'updatedAt']), validated on every update.
+//   - `delete`: Staff OR review owner.
+//
+// Collection: contact_messages/{msgId}
+//   - `create`: Public with valid email (<= 254), message (3..3000),
+//     status == 'new' for non-staff, no spoofed adminNote.
+//   - `read`, `update`, `delete`: Staff only.
+//
+// Collection: newsletters/{subId}
+//   - `create`: Public with valid email (<= 254), active status for non-staff.
+//   - `read`, `update`, `delete`: Manager/Admin only.
+//
+// Collections: audit_logs/{logId}, counters/{counterId}, courier_webhooks/{eventId}
+//   - `audit_logs`: Admin read-only; all client writes DENIED.
+//   - `counters` & `courier_webhooks`: ALL client reads & writes DENIED.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Authentication & RBAC Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthenticated() {
+      return isSignedIn();
+    }
+
+    // Safely resolve role exclusively from verified Firebase Auth Custom Claims.
+    function role() {
+      return isSignedIn()
+        && ('role' in request.auth.token)
+        && request.auth.token.role is string
+        ? request.auth.token.role
+        : 'customer';
+    }
+
+    function isAdmin() {
+      return role() == 'admin';
+    }
+
+    function isManagerOrAdmin() {
+      return role() in ['admin', 'manager'];
+    }
+
+    function isStaff() {
+      return role() in ['admin', 'manager', 'salesman'];
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data)
+        || request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data)
+        || (('uid' in resource.data) && request.resource.data.uid == resource.data.uid);
+    }
+
+    // ===============================================================
+    // Generic Validation Helper Functions
+    // ===============================================================
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data)
+        || data[field] == null
+        || isValidString(data[field], minLen, maxLen);
+    }
+
+    function isValidOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data)
+        || data[field] == null
+        || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data)
+        || data[field] == null
+        || data[field] is bool;
+    }
+
+    function isValidOptionalList(data, field, maxSize) {
+      return !(field in data)
+        || data[field] == null
+        || (data[field] is list && data[field].size() <= maxSize);
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 3
+        && email.size() <= 254
+        && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function hasNoPasswordFields(data) {
+      return !('assignedPassword' in data)
+        && !('temporaryPassword' in data)
+        && !('password' in data);
+    }
+
+    // ===============================================================
+    // Domain Validators (Applied on BOTH create and update)
+    // ===============================================================
+
+    function isValidProduct(data) {
+      return hasRequiredFields(['name', 'price'])
+        && isValidString(data.name, 1, 240)
+        && data.price is number && data.price >= 0 && data.price <= 100000000
+        && data.size() <= 60
+        && isValidOptionalString(data, 'id', 1, 128)
+        && isValidOptionalString(data, 'category', 0, 120)
+        && isValidOptionalString(data, 'categoryId', 0, 128)
+        && isValidOptionalString(data, 'categoryPath', 0, 300)
+        && isValidOptionalString(data, 'description', 0, 10000)
+        && isValidOptionalString(data, 'sku', 0, 100)
+        && isValidOptionalString(data, 'material', 0, 500)
+        && isValidOptionalString(data, 'fit', 0, 500)
+        && isValidOptionalString(data, 'care', 0, 1000)
+        && isValidOptionalString(data, 'badge', 0, 60)
+        && isValidOptionalString(data, 'tryOnCategory', 0, 40)
+        && isValidOptionalString(data, 'tryOnOverlay', 0, 2000)
+        && isValidOptionalNumber(data, 'originalPrice', 0, 100000000)
+        && isValidOptionalNumber(data, 'rating', 0, 5)
+        && isValidOptionalNumber(data, 'reviewCount', 0, 10000000)
+        && isValidOptionalNumber(data, 'stockCount', 0, 10000000)
+        && isValidOptionalNumber(data, 'tryOnScale', 0, 10)
+        && isValidOptionalNumber(data, 'tryOnZIndex', 0, 1000)
+        && isValidOptionalBool(data, 'inStock')
+        && isValidOptionalBool(data, 'isFeatured')
+        && isValidOptionalBool(data, 'isNewArrival')
+        && isValidOptionalBool(data, 'isBestSeller')
+        && isValidOptionalBool(data, 'tryOnEnabled')
+        && isValidOptionalList(data, 'images', 30)
+        && isValidOptionalList(data, 'sizes', 30)
+        && isValidOptionalList(data, 'colors', 30)
+        && isValidOptionalList(data, 'variants', 200)
+        && isValidOptionalList(data, 'details', 50)
+        && isValidOptionalList(data, 'tryOnCompatibleAvatars', 10);
+    }
+
+    function isValidProductCategory(data) {
+      return hasRequiredFields(['name'])
+        && isValidString(data.name, 1, 120)
+        && data.size() <= 25
+        && isValidOptionalString(data, 'id', 1, 128)
+        && isValidOptionalString(data, 'slug', 0, 128)
+        && isValidOptionalString(data, 'tagline', 0, 500)
+        && isValidOptionalString(data, 'image', 0, 2000)
+        && isValidOptionalString(data, 'parentId', 0, 128)
+        && isValidOptionalNumber(data, 'itemCount', 0, 10000000)
+        && isValidOptionalNumber(data, 'level', 0, 10)
+        && isValidOptionalNumber(data, 'order', -10000, 100000);
+    }
+
+    function isValidFeaturedCategory(data) {
+      return hasRequiredFields(['name'])
+        && isValidString(data.name, 1, 120)
+        && data.size() <= 20
+        && isValidOptionalString(data, 'id', 1, 128)
+        && isValidOptionalString(data, 'tagline', 0, 500)
+        && isValidOptionalString(data, 'image', 0, 2000)
+        && isValidOptionalString(data, 'link', 0, 500)
+        && (!('itemCount' in data) || data.itemCount == null
+            || isValidString(data.itemCount, 0, 60)
+            || (data.itemCount is number && data.itemCount >= 0));
+    }
+
+    function isValidHeroBanner(data) {
+      return hasRequiredFields(['title'])
+        && isValidString(data.title, 1, 240)
+        && data.size() <= 25
+        && isValidOptionalString(data, 'id', 1, 128)
+        && isValidOptionalString(data, 'badge', 0, 160)
+        && isValidOptionalString(data, 'subtitle', 0, 1000)
+        && isValidOptionalString(data, 'ctaText', 0, 120)
+        && isValidOptionalString(data, 'ctaLink', 0, 500)
+        && isValidOptionalString(data, 'secondaryCtaText', 0, 120)
+        && isValidOptionalString(data, 'secondaryCtaLink', 0, 500)
+        && isValidOptionalString(data, 'image', 0, 2000)
+        && isValidOptionalString(data, 'accent', 0, 60);
+    }
+
+    function isValidValueProp(data) {
+      return hasRequiredFields(['title'])
+        && isValidString(data.title, 1, 160)
+        && data.size() <= 15
+        && isValidOptionalString(data, 'id', 1, 128)
+        && isValidOptionalString(data, 'icon', 0, 120)
+        && isValidOptionalString(data, 'description', 0, 1000);
+    }
+
+    function isValidSpotlightBanner(data) {
+      return hasRequiredFields(['title'])
+        && isValidString(data.title, 1, 240)
+        && data.size() <= 30
+        && isValidOptionalString(data, 'id', 1, 128)
+        && isValidOptionalString(data, 'tag', 0, 160)
+        && isValidOptionalString(data, 'description', 0, 2000)
+        && isValidOptionalString(data, 'ctaText', 0, 120)
+        && isValidOptionalString(data, 'ctaLink', 0, 500)
+        && isValidOptionalString(data, 'secondaryCtaText', 0, 120)
+        && isValidOptionalString(data, 'secondaryCtaLink', 0, 500)
+        && isValidOptionalString(data, 'image', 0, 2000)
+        && isValidOptionalString(data, 'discountCode', 0, 64)
+        && isValidOptionalString(data, 'discountPercent', 0, 64)
+        && isValidOptionalString(data, 'badgeColor', 0, 40)
+        && isValidOptionalString(data, 'themeStyle', 0, 60)
+        && isValidOptionalBool(data, 'isActive')
+        && isValidOptionalNumber(data, 'order', -10000, 100000);
+    }
+
+    function isValidTestimonial(data) {
+      return hasRequiredFields(['name', 'comment'])
+        && isValidString(data.name, 1, 120)
+        && isValidString(data.comment, 1, 2000)
+        && data.size() <= 20
+        && isValidOptionalString(data, 'id', 1, 128)
+        && isValidOptionalString(data, 'role', 0, 120)
+        && isValidOptionalString(data, 'location', 0, 160)
+        && isValidOptionalString(data, 'avatar', 0, 2000)
+        && isValidOptionalString(data, 'productName', 0, 240)
+        && isValidOptionalNumber(data, 'rating', 1, 5);
+    }
+
+    function isValidShippingProvider(data) {
+      return hasRequiredFields(['name'])
+        && isValidString(data.name, 1, 120)
+        && data.size() <= 30
+        && isValidOptionalString(data, 'id', 1, 128)
+        && isValidOptionalString(data, 'slug', 0, 128)
+        && isValidOptionalString(data, 'logo', 0, 2000)
+        && isValidOptionalBool(data, 'active')
+        && isValidOptionalBool(data, 'isDefault')
+        && isValidOptionalNumber(data, 'insideDhakaRate', 0, 100000)
+        && isValidOptionalNumber(data, 'subDhakaRate', 0, 100000)
+        && isValidOptionalNumber(data, 'outsideDhakaRate', 0, 100000)
+        && isValidOptionalNumber(data, 'cashOnDeliveryFeePercent', 0, 100)
+        && isValidOptionalString(data, 'deliveryTimeInside', 0, 120)
+        && isValidOptionalString(data, 'deliveryTimeOutside', 0, 120)
+        && isValidOptionalString(data, 'trackingUrlPattern', 0, 500)
+        && isValidOptionalString(data, 'hotline', 0, 60)
+        && isValidOptionalString(data, 'pickupHub', 0, 240);
+    }
+
+    function isValidBlog(data) {
+      return hasRequiredFields(['title'])
+        && isValidString(data.title, 1, 240)
+        && data.size() <= 30
+        && isValidOptionalString(data, 'id', 1, 128)
+        && isValidOptionalString(data, 'slug', 0, 200)
+        && isValidOptionalString(data, 'excerpt', 0, 1000)
+        && isValidOptionalString(data, 'content', 0, 100000)
+        && isValidOptionalString(data, 'coverImage', 0, 2000)
+        && isValidOptionalString(data, 'category', 0, 120)
+        && isValidOptionalString(data, 'readTime', 0, 60)
+        && isValidOptionalString(data, 'publishedAt', 0, 64)
+        && isValidOptionalBool(data, 'featured')
+        && isValidOptionalNumber(data, 'views', 0, 100000000)
+        && isValidOptionalNumber(data, 'likes', 0, 100000000)
+        && isValidOptionalList(data, 'tags', 30);
+    }
+
+    function isValidAboutPageDoc(data) {
+      return data is map
+        && data.size() <= 80
+        && isValidOptionalString(data, 'metaTitle', 0, 240)
+        && isValidOptionalString(data, 'metaDescription', 0, 1000)
+        && isValidOptionalString(data, 'tagline', 0, 200)
+        && isValidOptionalString(data, 'title', 0, 240)
+        && isValidOptionalString(data, 'subtitle', 0, 1500)
+        && isValidOptionalString(data, 'heroImage', 0, 2000)
+        && isValidOptionalList(data, 'stats', 30)
+        && isValidOptionalList(data, 'values', 30)
+        && isValidOptionalList(data, 'milestones', 50)
+        && isValidOptionalList(data, 'team', 100)
+        && isValidOptionalList(data, 'missionHighlights', 30);
+    }
+
+    function isValidLegalPolicyDoc(data) {
+      return data is map
+        && data.size() <= 50
+        && isValidOptionalString(data, 'lastUpdated', 0, 100)
+        && isValidOptionalString(data, 'effectiveDate', 0, 100)
+        && isValidOptionalString(data, 'noticeBanner', 0, 1000)
+        && isValidOptionalString(data, 'contactEmail', 0, 254)
+        && isValidOptionalList(data, 'clauses', 100)
+        && isValidOptionalList(data, 'thirdPartyServices', 50)
+        && isValidOptionalList(data, 'courierPartners', 50)
+        && isValidOptionalList(data, 'nonReturnableItems', 50)
+        && isValidOptionalList(data, 'complianceCertifications', 50);
+    }
+
+    function isValidContactPageDoc(data) {
+      return data is map
+        && data.size() <= 40
+        && isValidOptionalString(data, 'tagline', 0, 200)
+        && isValidOptionalString(data, 'title', 0, 240)
+        && isValidOptionalString(data, 'subtitle', 0, 1000)
+        && isValidOptionalString(data, 'heroImage', 0, 2000)
+        && isValidOptionalBool(data, 'initialized')
+        && isValidOptionalList(data, 'channels', 30)
+        && isValidOptionalList(data, 'faqs', 100);
+    }
+
+    function isValidPaymentPublicSettings(data) {
+      return hasOnlyAllowedFields([
+          'bkashEnabled',
+          'codEnabled',
+          'codAdditionalFee',
+          'bkashSandbox',
+          'updatedAt',
+          'firestoreUpdatedAt'
+        ])
+        && isValidOptionalBool(data, 'bkashEnabled')
+        && isValidOptionalBool(data, 'codEnabled')
+        && isValidOptionalBool(data, 'bkashSandbox')
+        && isValidOptionalNumber(data, 'codAdditionalFee', 0, 100000);
+    }
+
+    function isValidShippingSettings(data) {
+      return hasOnlyAllowedFields([
+          'freeShippingThreshold',
+          'defaultProviderId',
+          'standardInsideDhaka',
+          'standardOutsideDhaka',
+          'expressDeliveryFee',
+          'allowCashOnDelivery',
+          'allowBkash',
+          'deliveryNotice',
+          'createdAt',
+          'updatedAt',
+          'firestoreUpdatedAt'
+        ])
+        && isValidOptionalNumber(data, 'freeShippingThreshold', 0, 10000000)
+        && isValidOptionalString(data, 'defaultProviderId', 0, 128)
+        && isValidOptionalNumber(data, 'standardInsideDhaka', 0, 100000)
+        && isValidOptionalNumber(data, 'standardOutsideDhaka', 0, 100000)
+        && isValidOptionalNumber(data, 'expressDeliveryFee', 0, 100000)
+        && isValidOptionalBool(data, 'allowCashOnDelivery')
+        && isValidOptionalBool(data, 'allowBkash')
+        && isValidOptionalString(data, 'deliveryNotice', 0, 500);
+    }
+
+    function isValidGeneralSettings(data) {
+      return hasOnlyAllowedFields([
+          'storeName',
+          'tagline',
+          'contactEmail',
+          'contactPhone',
+          'headquartersAddress',
+          'currency',
+          'currencySymbol',
+          'vatRatePercent',
+          'announcementNotice',
+          'announcementActive',
+          'orderPrefix',
+          'supportHours',
+          'trialRoomEnabled',
+          'logoLightUrl',
+          'logoDarkUrl',
+          'logoUrl',
+          'faviconUrl',
+          'createdAt',
+          'updatedAt',
+          'firestoreUpdatedAt'
+        ])
+        && isValidOptionalString(data, 'storeName', 1, 120)
+        && isValidOptionalString(data, 'tagline', 0, 300)
+        && isValidOptionalString(data, 'contactEmail', 0, 254)
+        && isValidOptionalString(data, 'contactPhone', 0, 40)
+        && isValidOptionalString(data, 'headquartersAddress', 0, 400)
+        && isValidOptionalString(data, 'currency', 0, 16)
+        && isValidOptionalString(data, 'currencySymbol', 0, 10)
+        && isValidOptionalNumber(data, 'vatRatePercent', 0, 100)
+        && isValidOptionalString(data, 'announcementNotice', 0, 500)
+        && isValidOptionalBool(data, 'announcementActive')
+        && isValidOptionalString(data, 'orderPrefix', 0, 20)
+        && isValidOptionalString(data, 'supportHours', 0, 120)
+        && isValidOptionalBool(data, 'trialRoomEnabled')
+        && isValidOptionalString(data, 'logoLightUrl', 0, 2000)
+        && isValidOptionalString(data, 'logoDarkUrl', 0, 2000)
+        && isValidOptionalString(data, 'logoUrl', 0, 2000)
+        && isValidOptionalString(data, 'faviconUrl', 0, 2000);
+    }
+
+    function isValidCoupon(data) {
+      return hasRequiredFields(['code', 'active', 'minSpend'])
+        && hasOnlyAllowedFields([
+          'id',
+          'code',
+          'discountType',
+          'discountPercent',
+          'discountAmount',
+          'minSpend',
+          'description',
+          'active',
+          'usedCount',
+          'expiresAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidString(data.code, 2, 64)
+        && data.active is bool
+        && data.minSpend is number && data.minSpend >= 0 && data.minSpend <= 100000000
+        && isValidOptionalString(data, 'id', 1, 128)
+        && (!('discountType' in data) || data.discountType == null
+            || data.discountType in ['percentage', 'fixed_amount', 'free_shipping', 'shipping_discount'])
+        && isValidOptionalNumber(data, 'discountPercent', 0, 100)
+        && isValidOptionalNumber(data, 'discountAmount', 0, 100000000)
+        && isValidOptionalString(data, 'description', 0, 500)
+        && isValidOptionalNumber(data, 'usedCount', 0, 100000000)
+        && isValidOptionalString(data, 'expiresAt', 0, 64);
+    }
+
+    function isValidDeliveryAddress(addr) {
+      return addr is map
+        && addr.keys().hasOnly([
+          'street',
+          'streetAddress',
+          'city',
+          'district',
+          'postalCode',
+          'fullName',
+          'phoneNumber',
+          'notes'
+        ])
+        && isValidOptionalString(addr, 'street', 0, 300)
+        && isValidOptionalString(addr, 'streetAddress', 0, 300)
+        && isValidOptionalString(addr, 'city', 0, 100)
+        && isValidOptionalString(addr, 'district', 0, 100)
+        && isValidOptionalString(addr, 'postalCode', 0, 20)
+        && isValidOptionalString(addr, 'fullName', 0, 120)
+        && isValidOptionalString(addr, 'phoneNumber', 0, 40)
+        && isValidOptionalString(addr, 'notes', 0, 500);
+    }
+
+    function isValidUser(data, userId) {
+      return hasRequiredFields(['uid', 'email', 'displayName', 'role'])
+        && hasOnlyAllowedFields([
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'role',
+          'phoneNumber',
+          'deliveryAddress',
+          'wishlist',
+          'wishlistUpdatedAt',
+          'savedLooks',
+          'createdAt',
+          'updatedAt',
+          'lastLoginAt',
+          'passwordUpdatedAt'
+        ])
+        && hasNoPasswordFields(data)
+        && data.uid is string && data.uid == userId
+        && data.role in ['customer', 'salesman', 'manager', 'admin']
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.email is string && data.email.size() <= 254
+        && (data.email == '' || isValidEmail(data.email))
+        && isValidOptionalString(data, 'photoURL', 0, 2048)
+        && isValidOptionalString(data, 'phoneNumber', 0, 40)
+        && (!('deliveryAddress' in data) || data.deliveryAddress == null
+            || isValidDeliveryAddress(data.deliveryAddress))
+        && isValidOptionalList(data, 'wishlist', 200)
+        && isValidOptionalList(data, 'savedLooks', 50);
+    }
+
+    function isValidSavedLook(data, userId) {
+      return hasRequiredFields(['name'])
+        && hasOnlyAllowedFields([
+          'id',
+          'name',
+          'avatarType',
+          'items',
+          'totalPrice',
+          'createdAt',
+          'userId',
+          'updatedAt'
+        ])
+        && isValidString(data.name, 1, 120)
+        && isValidOptionalString(data, 'id', 1, 128)
+        && (!('avatarType' in data) || data.avatarType == null
+            || data.avatarType in ['male', 'female', 'child'])
+        && (!('items' in data) || data.items == null
+            || (data.items is map
+                && data.items.keys().hasOnly(['clothing', 'bottoms', 'shoes', 'glasses', 'cap'])))
+        && isValidOptionalNumber(data, 'totalPrice', 0, 100000000)
+        && (!('userId' in data) || data.userId == null || data.userId == userId)
+        && (!('createdAt' in data) || data.createdAt is timestamp
+            || isValidString(data.createdAt, 1, 64));
+    }
+
+    function isValidWishlist(data, userId) {
+      return hasRequiredFields(['productIds'])
+        && hasOnlyAllowedFields(['userId', 'productIds', 'updatedAt'])
+        && data.productIds is list && data.productIds.size() <= 200
+        && (!('userId' in data) || data.userId == null || data.userId == userId);
+    }
+
+    function isValidCustomerCancellationRequest(req) {
+      return req is map
+        && req.keys().hasAll(['reason', 'status'])
+        && req.keys().hasOnly(['requestedAt', 'reason', 'details', 'status'])
+        && req.status == 'pending'
+        && isValidString(req.reason, 1, 500)
+        && isValidOptionalString(req, 'details', 0, 2000)
+        && (!('requestedAt' in req) || req.requestedAt is timestamp
+            || isValidString(req.requestedAt, 1, 64));
+    }
+
+    function isValidStaffCancellationRequest(req) {
+      return req is map
+        && req.keys().hasOnly(['requestedAt', 'reason', 'details', 'status', 'reviewedAt', 'adminNote'])
+        && (!('status' in req) || req.status in ['pending', 'approved', 'rejected'])
+        && isValidOptionalString(req, 'reason', 0, 500)
+        && isValidOptionalString(req, 'details', 0, 2000)
+        && isValidOptionalString(req, 'adminNote', 0, 2000);
+    }
+
+    function isBkashPaidOrder(orderData) {
+      return ('paymentMethod' in orderData)
+        && orderData.paymentMethod == 'bkash'
+        && ('paymentStatus' in orderData)
+        && orderData.paymentStatus == 'paid';
+    }
+
+    function isValidOrderUpdate(data) {
+      return data.orderStatus in ['placed', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled']
+        && data.paymentStatus in ['pending', 'paid', 'failed', 'refunded']
+        && isValidOptionalNumber(data, 'totalAmount', 0, 100000000)
+        && isValidOptionalString(data, 'courierName', 0, 120)
+        && isValidOptionalString(data, 'trackingNumber', 0, 120)
+        && isValidOptionalString(data, 'courierTrackingUrl', 0, 500)
+        && isValidOptionalString(data, 'estimatedDeliveryDate', 0, 120)
+        && isValidOptionalString(data, 'notes', 0, 2000)
+        && isValidOptionalString(data, 'paymentError', 0, 1000)
+        && isValidOptionalString(data, 'bkashPaymentId', 0, 128)
+        && isValidOptionalList(data, 'trackingTimeline', 100)
+        && (!('cancellationRequest' in data) || data.cancellationRequest == null
+            || isValidStaffCancellationRequest(data.cancellationRequest));
+    }
+
+    function isValidStockMovement(data) {
+      return hasRequiredFields(['productId', 'quantityDelta', 'type'])
+        && hasOnlyAllowedFields([
+          'id',
+          'productId',
+          'productName',
+          'productImage',
+          'variantId',
+          'variantSku',
+          'variantColor',
+          'variantSize',
+          'type',
+          'quantityDelta',
+          'previousStock',
+          'newStock',
+          'referenceId',
+          'note',
+          'performedBy',
+          'createdAt',
+          'timestamp'
+        ])
+        && isValidString(data.productId, 1, 128)
+        && data.quantityDelta is number
+        && data.quantityDelta >= -1000000 && data.quantityDelta <= 1000000
+        && data.type is string
+        && data.type in [
+          'initial',
+          'restock',
+          'sale',
+          'order_cancel',
+          'return_restock',
+          'exchange_dispatch',
+          'adjustment'
+        ]
+        && isValidOptionalString(data, 'id', 1, 128)
+        && isValidOptionalString(data, 'productName', 0, 240)
+        && isValidOptionalString(data, 'productImage', 0, 2000)
+        && isValidOptionalString(data, 'variantId', 0, 128)
+        && isValidOptionalString(data, 'variantSku', 0, 128)
+        && isValidOptionalString(data, 'variantColor', 0, 100)
+        && isValidOptionalString(data, 'variantSize', 0, 60)
+        && isValidOptionalNumber(data, 'previousStock', 0, 10000000)
+        && isValidOptionalNumber(data, 'newStock', 0, 10000000)
+        && isValidOptionalString(data, 'referenceId', 0, 128)
+        && isValidOptionalString(data, 'note', 0, 1000)
+        && isValidOptionalString(data, 'performedBy', 0, 160)
+        && (!('createdAt' in data) || data.createdAt is timestamp
+            || isValidString(data.createdAt, 1, 64));
+    }
+
+    function isValidReturnRequest(data) {
+      return hasRequiredFields(['status', 'reason'])
+        && data.size() <= 55
+        && data.status in [
+          'pending',
+          'approved',
+          'pickup_scheduled',
+          'dropoff_pending',
+          'received_at_hub',
+          'resolved',
+          'rejected'
+        ]
+        && isValidString(data.reason, 1, 2000)
+        && isValidOptionalString(data, 'id', 1, 128)
+        && isValidOptionalString(data, 'userId', 1, 128)
+        && isValidOptionalString(data, 'ticketNumber', 1, 64)
+        && isValidOptionalString(data, 'orderNumber', 1, 64)
+        && isValidOptionalString(data, 'customerName', 0, 120)
+        && isValidOptionalString(data, 'customerPhone', 0, 40)
+        && isValidOptionalString(data, 'customerEmail', 0, 254)
+        && isValidOptionalString(data, 'pickupAddress', 0, 600)
+        && (!('zone' in data) || data.zone == null
+            || data.zone in ['inside_dhaka', 'outside_dhaka'])
+        && (!('type' in data) || data.type == null
+            || data.type in ['size_exchange', 'color_style_exchange', 'defective_replacement', 'refund'])
+        && isValidOptionalString(data, 'itemDetails', 0, 1000)
+        && isValidOptionalString(data, 'requestedReplacement', 0, 500)
+        && (!('returnMethod' in data) || data.returnMethod == null
+            || data.returnMethod in ['doorstep_pickup', 'hub_dropoff'])
+        && isValidOptionalString(data, 'adminNotes', 0, 2000)
+        && isValidOptionalString(data, 'inspectionNotes', 0, 2000)
+        && isValidOptionalNumber(data, 'pickupFee', 0, 100000)
+        && isValidOptionalNumber(data, 'refundAmount', 0, 100000000);
+    }
+
+    function isValidReviewAdminReply(reply) {
+      return reply is map
+        && reply.keys().hasOnly(['text', 'repliedAt', 'repliedBy'])
+        && isValidString(reply.text, 1, 2000)
+        && isValidOptionalString(reply, 'repliedAt', 1, 64)
+        && isValidOptionalString(reply, 'repliedBy', 1, 120);
+    }
+
+    function isValidReview(data) {
+      return hasRequiredFields(['rating', 'comment'])
+        && hasOnlyAllowedFields([
+          'id',
+          'productId',
+          'productName',
+          'productImage',
+          'userId',
+          'userName',
+          'userEmail',
+          'rating',
+          'title',
+          'comment',
+          'images',
+          'verifiedPurchase',
+          'status',
+          'helpfulCount',
+          'createdAt',
+          'updatedAt',
+          'adminReply',
+          'firestoreCreatedAt',
+          'firestoreUpdatedAt'
+        ])
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() <= 2000
+        && isValidOptionalString(data, 'id', 1, 128)
+        && isValidOptionalString(data, 'productId', 1, 128)
+        && isValidOptionalString(data, 'productName', 0, 240)
+        && isValidOptionalString(data, 'productImage', 0, 2000)
+        && isValidOptionalString(data, 'userId', 1, 128)
+        && isValidOptionalString(data, 'userName', 0, 120)
+        && isValidOptionalString(data, 'userEmail', 0, 254)
+        && isValidOptionalString(data, 'title', 0, 200)
+        && isValidOptionalList(data, 'images', 5)
+        && isValidOptionalBool(data, 'verifiedPurchase')
+        && (!('status' in data) || data.status == null
+            || data.status in ['published', 'pending', 'hidden'])
+        && isValidOptionalNumber(data, 'helpfulCount', 0, 10000000)
+        && (!('adminReply' in data) || data.adminReply == null
+            || isValidReviewAdminReply(data.adminReply));
+    }
+
+    function isValidContactMessage(data) {
+      return hasRequiredFields(['email', 'message'])
+        && hasOnlyAllowedFields([
+          'id',
+          'name',
+          'email',
+          'phone',
+          'category',
+          'orderNumber',
+          'subject',
+          'message',
+          'status',
+          'submittedAt',
+          'createdAt',
+          'updatedAt',
+          'adminNote',
+          'repliedAt'
+        ])
+        && isValidEmail(data.email)
+        && isValidString(data.message, 3, 3000)
+        && isValidOptionalString(data, 'id', 1, 128)
+        && isValidOptionalString(data, 'name', 0, 120)
+        && isValidOptionalString(data, 'phone', 0, 40)
+        && isValidOptionalString(data, 'category', 0, 120)
+        && isValidOptionalString(data, 'orderNumber', 0, 64)
+        && isValidOptionalString(data, 'subject', 0, 240)
+        && (!('status' in data) || data.status == null
+            || data.status in ['new', 'in-review', 'resolved'])
+        && isValidOptionalString(data, 'adminNote', 0, 3000)
+        && isValidOptionalString(data, 'submittedAt', 0, 64)
+        && isValidOptionalString(data, 'repliedAt', 0, 64);
+    }
+
+    function isValidNewsletterSub(data) {
+      return hasRequiredFields(['email'])
+        && hasOnlyAllowedFields([
+          'id',
+          'email',
+          'status',
+          'source',
+          'notes',
+          'subscribedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidEmail(data.email)
+        && (!('status' in data) || data.status == null
+            || data.status in ['active', 'unsubscribed'])
+        && isValidOptionalString(data, 'id', 1, 128)
+        && isValidOptionalString(data, 'source', 0, 120)
+        && isValidOptionalString(data, 'notes', 0, 1000)
+        && isValidOptionalString(data, 'subscribedAt', 0, 64);
+    }
+
+    // ===============================================================
+    // 1. Products Catalog
+    // ===============================================================
+
+    match /products/{productId} {
+      allow read: if true;
+      allow create: if isManagerOrAdmin() && isValidProduct(request.resource.data);
+      allow update: if isManagerOrAdmin() && isValidProduct(request.resource.data);
+      allow delete: if isManagerOrAdmin();
+    }
+
+    // ===============================================================
+    // 2. Public Storefront Reference & CMS Collections
+    // ===============================================================
+
+    match /product_categories/{id} {
+      allow read: if true;
+      allow create: if isManagerOrAdmin() && isValidProductCategory(request.resource.data);
+      allow update: if isManagerOrAdmin() && isValidProductCategory(request.resource.data);
+      allow delete: if isManagerOrAdmin();
+    }
+
+    match /featured_categories/{id} {
+      allow read: if true;
+      allow create: if isManagerOrAdmin() && isValidFeaturedCategory(request.resource.data);
+      allow update: if isManagerOrAdmin() && isValidFeaturedCategory(request.resource.data);
+      allow delete: if isManagerOrAdmin();
+    }
+
+    match /hero_banners/{id} {
+      allow read: if true;
+      allow create: if isManagerOrAdmin() && isValidHeroBanner(request.resource.data);
+      allow update: if isManagerOrAdmin() && isValidHeroBanner(request.resource.data);
+      allow delete: if isManagerOrAdmin();
+    }
+
+    match /value_props/{id} {
+      allow read: if true;
+      allow create: if isManagerOrAdmin() && isValidValueProp(request.resource.data);
+      allow update: if isManagerOrAdmin() && isValidValueProp(request.resource.data);
+      allow delete: if isManagerOrAdmin();
+    }
+
+    match /spotlight_banners/{id} {
+      allow read: if true;
+      allow create: if isManagerOrAdmin() && isValidSpotlightBanner(request.resource.data);
+      allow update: if isManagerOrAdmin() && isValidSpotlightBanner(request.resource.data);
+      allow delete: if isManagerOrAdmin();
+    }
+
+    match /testimonials/{id} {
+      allow read: if true;
+      allow create: if isManagerOrAdmin() && isValidTestimonial(request.resource.data);
+      allow update: if isManagerOrAdmin() && isValidTestimonial(request.resource.data);
+      allow delete: if isManagerOrAdmin();
+    }
+
+    match /shipping_providers/{id} {
+      allow read: if true;
+      allow create: if isManagerOrAdmin() && isValidShippingProvider(request.resource.data);
+      allow update: if isManagerOrAdmin() && isValidShippingProvider(request.resource.data);
+      allow delete: if isManagerOrAdmin();
+    }
+
+    match /blogs/{id} {
+      allow read: if true;
+      allow create: if isManagerOrAdmin() && isValidBlog(request.resource.data);
+      allow update: if isManagerOrAdmin() && isValidBlog(request.resource.data);
+      allow delete: if isManagerOrAdmin();
+    }
+
+    match /about_page/{id} {
+      allow read: if true;
+      allow create: if isManagerOrAdmin() && isValidAboutPageDoc(request.resource.data);
+      allow update: if isManagerOrAdmin() && isValidAboutPageDoc(request.resource.data);
+      allow delete: if isManagerOrAdmin();
+    }
+
+    match /legal_policies/{id} {
+      allow read: if true;
+      allow create: if isManagerOrAdmin() && isValidLegalPolicyDoc(request.resource.data);
+      allow update: if isManagerOrAdmin() && isValidLegalPolicyDoc(request.resource.data);
+      allow delete: if isManagerOrAdmin();
+    }
+
+    match /contact_page/{id} {
+      allow read: if true;
+      allow create: if isManagerOrAdmin() && isValidContactPageDoc(request.resource.data);
+      allow update: if isManagerOrAdmin() && isValidContactPageDoc(request.resource.data);
+      allow delete: if isManagerOrAdmin();
+    }
+
+    // ===============================================================
+    // 3. Store Settings (Strict Isolation of Payment Gateway Secrets)
+    // ===============================================================
+
+    // Live payment gateway secrets are strictly server-side (firebase-admin only).
+    match /store_settings/payment {
+      allow read, write: if false;
+    }
+
+    match /store_settings/payment_public {
+      allow read: if true;
+      allow create: if isAdmin() && isValidPaymentPublicSettings(request.resource.data);
+      allow update: if isAdmin() && isValidPaymentPublicSettings(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /store_settings/shipping {
+      allow read: if true;
+      allow create: if isManagerOrAdmin() && isValidShippingSettings(request.resource.data);
+      allow update: if isManagerOrAdmin() && isValidShippingSettings(request.resource.data);
+      allow delete: if isManagerOrAdmin();
+    }
+
+    match /store_settings/general {
+      allow read: if true;
+      allow create: if isAdmin() && isValidGeneralSettings(request.resource.data);
+      allow update: if isAdmin() && isValidGeneralSettings(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Wildcard explicitly excludes named settings docs above so `payment` can never be bypassed.
+    match /store_settings/{docId} {
+      allow read: if isAdmin()
+        && !(docId in ['payment', 'payment_public', 'shipping', 'general']);
+      allow create: if isAdmin()
+        && !(docId in ['payment', 'payment_public', 'shipping', 'general'])
+        && request.resource.data is map
+        && request.resource.data.size() <= 50;
+      allow update: if isAdmin()
+        && !(docId in ['payment', 'payment_public', 'shipping', 'general'])
+        && request.resource.data is map
+        && request.resource.data.size() <= 50;
+      allow delete: if isAdmin()
+        && !(docId in ['payment', 'payment_public', 'shipping', 'general']);
+    }
+
+    // ===============================================================
+    // 4. Promo Coupons (Anti-Scraping)
+    // ===============================================================
+
+    match /coupons/{couponId} {
+      allow get: if isManagerOrAdmin()
+        || (resource != null && ('active' in resource.data) && resource.data.active == true);
+      allow list: if isManagerOrAdmin();
+      allow create: if isManagerOrAdmin() && isValidCoupon(request.resource.data);
+      allow update: if isManagerOrAdmin() && isValidCoupon(request.resource.data);
+      allow delete: if isManagerOrAdmin();
+    }
+
+    // ===============================================================
+    // 5. Users & Saved Trial Room Looks (PII & RBAC Lockdown)
+    // ===============================================================
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isStaff();
+      allow list: if isStaff();
+
+      allow create: if isOwner(userId)
+        && uidUnchanged()
+        && request.resource.data.role == 'customer'
+        && isValidUser(request.resource.data, userId);
+
+      allow update: if (
+          isOwner(userId)
+          && uidNotModified()
+          && isValidUser(request.resource.data, userId)
+          && request.resource.data.role == resource.data.role
+          && areImmutableFieldsUnchanged(['role', 'uid', 'createdAt', 'savedLooks'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'displayName',
+            'photoURL',
+            'phoneNumber',
+            'deliveryAddress',
+            'email',
+            'lastLoginAt',
+            'updatedAt',
+            'passwordUpdatedAt',
+            'wishlist',
+            'wishlistUpdatedAt'
+          ])
+        ) || (
+          isAdmin()
+          && uidNotModified()
+          && isValidUser(request.resource.data, userId)
+          && areImmutableFieldsUnchanged(['uid', 'createdAt'])
+          && (request.auth.uid != userId || request.resource.data.role == resource.data.role)
+        );
+
+      allow delete: if isAdmin() && request.auth.uid != userId;
+
+      match /saved_looks/{lookId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin())
+          && isValidSavedLook(request.resource.data, userId);
+        allow update: if (isOwner(userId) || isAdmin())
+          && isValidSavedLook(request.resource.data, userId)
+          && areImmutableFieldsUnchanged(['createdAt'])
+          && (!('userId' in resource.data) || request.resource.data.userId == resource.data.userId);
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+    }
+
+    // ===============================================================
+    // 6. Wishlists
+    // ===============================================================
+
+    match /wishlists/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if (isOwner(userId) || isAdmin())
+        && isValidWishlist(request.resource.data, userId);
+      allow update: if (isOwner(userId) || isAdmin())
+        && isValidWishlist(request.resource.data, userId)
+        && (!('userId' in resource.data) || request.resource.data.userId == resource.data.userId);
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // ===============================================================
+    // 7. Orders (Server-Only Creation, Strict Cancellation & bKash Lock)
+    // ===============================================================
+
+    match /orders/{orderId} {
+      allow read: if isStaff()
+        || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      // Orders MUST be created server-side via /api/checkout using firebase-admin
+      // to guarantee authoritative pricing, coupon validation, and stock transactions.
+      allow create: if false;
+
+      allow update: if (
+          // Customer owner may only submit a pending cancellation request prior to processing/shipping.
+          isSignedIn()
+          && resource.data.userId == request.auth.uid
+          && resource.data.orderStatus in ['placed', 'confirmed']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'cancellationRequest',
+            'updatedAt'
+          ])
+          && isValidCustomerCancellationRequest(request.resource.data.cancellationRequest)
+        ) || (
+          // Staff fulfillment updates with immutable core identity & paid bKash protection.
+          isStaff()
+          && isValidOrderUpdate(request.resource.data)
+          && areImmutableFieldsUnchanged(['userId', 'createdAt', 'firestoreCreatedAt'])
+          && (isAdmin() || areImmutableFieldsUnchanged([
+            'orderNumber',
+            'items',
+            'subtotal',
+            'discount',
+            'shippingFee',
+            'totalAmount',
+            'totalQuantity',
+            'paymentMethod'
+          ]))
+          && (isAdmin() || !isBkashPaidOrder(resource.data)
+              || areImmutableFieldsUnchanged(['paymentStatus', 'paymentDetails', 'bkashPaymentId']))
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // ===============================================================
+    // 8. Payments Ledger (Immutable Server-Only Financial Record)
+    // ===============================================================
+
+    match /payments/{paymentId} {
+      allow read: if isManagerOrAdmin()
+        || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // ===============================================================
+    // 9. Inventory Stock Movements (Append-Only Audit Ledger)
+    // ===============================================================
+
+    match /stock_movements/{movementId} {
+      allow read: if isStaff();
+      allow create: if isManagerOrAdmin() && isValidStockMovement(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // ===============================================================
+    // 10. Return & Exchange Requests
+    // ===============================================================
+
+    match /return_requests/{ticketId} {
+      allow read: if isStaff()
+        || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && isValidReturnRequest(request.resource.data)
+        && !('adminNotes' in request.resource.data)
+        && !('inspectionResult' in request.resource.data)
+        && !('refundTransactionId' in request.resource.data)
+        && !('resolvedAt' in request.resource.data);
+
+      allow update: if isStaff()
+        && isValidReturnRequest(request.resource.data)
+        && areImmutableFieldsUnchanged(['createdAt', 'serverCreatedAt'])
+        && (!('userId' in resource.data) || request.resource.data.userId == resource.data.userId);
+
+      allow delete: if isAdmin();
+    }
+
+    // ===============================================================
+    // 11. Product Reviews
+    // ===============================================================
+
+    match /reviews/{reviewId} {
+      allow read: if resource == null
+        || !('status' in resource.data)
+        || resource.data.status == 'published'
+        || isStaff()
+        || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && isValidReview(request.resource.data)
+        && (!('verifiedPurchase' in request.resource.data)
+            || request.resource.data.verifiedPurchase == false)
+        && (!('adminReply' in request.resource.data)
+            || request.resource.data.adminReply == null)
+        && (!('helpfulCount' in request.resource.data)
+            || request.resource.data.helpfulCount == 0);
+
+      allow update: if (
+          isStaff()
+          && isValidReview(request.resource.data)
+          && areImmutableFieldsUnchanged(['productId', 'createdAt', 'firestoreCreatedAt'])
+          && (!('userId' in resource.data) || request.resource.data.userId == resource.data.userId)
+        ) || (
+          isSignedIn()
+          && resource.data.userId == request.auth.uid
+          && isValidReview(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'rating',
+            'title',
+            'comment',
+            'images',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isStaff()
+        || (isSignedIn() && resource.data.userId == request.auth.uid);
+    }
+
+    // ===============================================================
+    // 12. Customer Contact Messages
+    // ===============================================================
+
+    match /contact_messages/{msgId} {
+      allow create: if isValidContactMessage(request.resource.data)
+        && (isStaff() || (
+          (!('status' in request.resource.data) || request.resource.data.status == 'new')
+          && (!('adminNote' in request.resource.data) || request.resource.data.adminNote == '')
+          && (!('repliedAt' in request.resource.data) || request.resource.data.repliedAt == '')
+        ));
+      allow read: if isStaff();
+      allow update: if isStaff()
+        && isValidContactMessage(request.resource.data)
+        && areImmutableFieldsUnchanged(['email', 'message', 'createdAt', 'submittedAt']);
+      allow delete: if isStaff();
+    }
+
+    // ===============================================================
+    // 13. Newsletter Subscriptions
+    // ===============================================================
+
+    match /newsletters/{subId} {
+      allow create: if isValidNewsletterSub(request.resource.data)
+        && (isManagerOrAdmin() || (
+          (!('status' in request.resource.data) || request.resource.data.status == 'active')
+          && (!('notes' in request.resource.data) || request.resource.data.notes == '')
+        ));
+      allow read: if isManagerOrAdmin();
+      allow update: if isManagerOrAdmin()
+        && isValidNewsletterSub(request.resource.data)
+        && areImmutableFieldsUnchanged(['email', 'createdAt']);
+      allow delete: if isManagerOrAdmin();
+    }
+
+    // ===============================================================
+    // 14. Internal Server-Only Collections (Audit, Counters, Webhooks)
+    // ===============================================================
+
+    match /audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /counters/{counterId} {
+      allow read, write: if false;
+    }
+
+    match /courier_webhooks/{eventId} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // 15. Default Deny Fallback
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

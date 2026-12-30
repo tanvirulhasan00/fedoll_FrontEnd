@@ -27,7 +27,7 @@ import { Spinner } from "~/components/ui/spinner";
 interface AdminSettingsTabProps {
   settings: StoreGeneralSettings;
   onRefresh: () => void;
-  onNavigateTab?: (tab: AdminTab) => void;
+  onNavigateTab?: (tab: AdminTab, subTab?: string) => void;
 }
 
 export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
@@ -481,7 +481,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
 
         <button
           type="button"
-          onClick={() => onNavigateTab ? onNavigateTab("payments") : undefined}
+          onClick={() => (onNavigateTab ? onNavigateTab("finance", "payments") : undefined)}
           className="px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold shadow-md shadow-orange-500/20 active:scale-98 transition cursor-pointer flex items-center gap-1.5 shrink-0"
         >
           <CreditCardIcon className="size-4" />
@@ -489,7 +489,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
         </button>
       </div>
 
-      {/* Atelier Team & Brand Story Card */}
+      {/* Storefront Static Pages Quick Links */}
       <div className="bg-white dark:bg-neutral-900 p-6 sm:p-7 rounded-3xl border border-stone-200/80 dark:border-neutral-800 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
           <div className="size-11 rounded-2xl bg-orange-50 dark:bg-orange-950/60 border border-orange-100 dark:border-orange-900/40 flex items-center justify-center text-orange-600 dark:text-orange-400 shrink-0">
@@ -497,35 +497,45 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
           </div>
           <div>
             <h3 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
-              <span>About Us Page &amp; Team CMS</span>
+              <span>Public Brand &amp; Legal Pages</span>
               <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300">
-                Live Storefront
+                Storefront
               </span>
             </h3>
             <p className="text-xs text-gray-500 dark:text-neutral-400 mt-0.5">
-              Edit all hero banners, mission stories, stats, pillars, milestones, studio contact info, and team members on the About Us page.
+              Preview your live About Us, Privacy Policy, Terms of Service, and Returns pages.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <Link
             to="/about-us"
             target="_blank"
             rel="noreferrer"
-            className="px-3.5 py-2.5 rounded-xl border border-stone-200 dark:border-neutral-700 hover:bg-stone-50 dark:hover:bg-neutral-800 text-xs font-semibold text-stone-700 dark:text-neutral-300 transition flex items-center gap-1.5"
+            className="px-3.5 py-2 rounded-xl border border-stone-200 dark:border-neutral-700 hover:bg-stone-50 dark:hover:bg-neutral-800 text-xs font-semibold text-stone-700 dark:text-neutral-300 transition flex items-center gap-1.5"
           >
-            <span>View Public Page</span>
+            <span>About Us</span>
             <ArrowTopRightOnSquareIcon className="size-3.5 text-stone-400" />
           </Link>
-          <button
-            type="button"
-            onClick={() => onNavigateTab ? onNavigateTab("about") : undefined}
-            className="px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold shadow-md shadow-orange-500/20 active:scale-98 transition cursor-pointer flex items-center gap-1.5"
+          <Link
+            to="/privacy-policy"
+            target="_blank"
+            rel="noreferrer"
+            className="px-3.5 py-2 rounded-xl border border-stone-200 dark:border-neutral-700 hover:bg-stone-50 dark:hover:bg-neutral-800 text-xs font-semibold text-stone-700 dark:text-neutral-300 transition flex items-center gap-1.5"
           >
-            <UserGroupIcon className="size-4" />
-            <span>Manage About Us Page</span>
-          </button>
+            <span>Privacy</span>
+            <ArrowTopRightOnSquareIcon className="size-3.5 text-stone-400" />
+          </Link>
+          <Link
+            to="/returns-and-exchanges"
+            target="_blank"
+            rel="noreferrer"
+            className="px-3.5 py-2 rounded-xl border border-stone-200 dark:border-neutral-700 hover:bg-stone-50 dark:hover:bg-neutral-800 text-xs font-semibold text-stone-700 dark:text-neutral-300 transition flex items-center gap-1.5"
+          >
+            <span>Returns</span>
+            <ArrowTopRightOnSquareIcon className="size-3.5 text-stone-400" />
+          </Link>
         </div>
       </div>
     </div>

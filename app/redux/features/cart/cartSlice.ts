@@ -2,6 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 export interface CartItem {
   id: string | number;
+  productId?: string;
   name: string;
   price: number;
   image?: string;
@@ -37,7 +38,8 @@ const loadInitialCart = (): {
     return { items: [], totalQuantity: 0, totalAmount: 0 };
   }
   try {
-    const raw = localStorage.getItem("fedoll_cart");
+    const raw =
+      localStorage.getItem("silkendrift_cart") || localStorage.getItem("fedoll_cart");
     if (!raw) return { items: [], totalQuantity: 0, totalAmount: 0 };
     const items = JSON.parse(raw);
     if (!Array.isArray(items)) return { items: [], totalQuantity: 0, totalAmount: 0 };
@@ -50,7 +52,7 @@ const loadInitialCart = (): {
 const persistCart = (items: CartItem[]) => {
   if (typeof window !== "undefined") {
     try {
-      localStorage.setItem("fedoll_cart", JSON.stringify(items));
+      localStorage.setItem("silkendrift_cart", JSON.stringify(items));
     } catch {
       // ignore
     }

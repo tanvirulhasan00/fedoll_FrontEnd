@@ -11,37 +11,26 @@ import {
   setPersistence,
   browserLocalPersistence,
   browserSessionPersistence,
-  getAuth,
   type User,
   type NextOrObserver,
 } from "firebase/auth";
-import { initializeApp, getApps } from "firebase/app";
 import {
   doc,
   setDoc,
   getDoc,
   getDocs,
   collection,
-  deleteDoc,
-  updateDoc,
-  query,
-  where,
   serverTimestamp,
   type DocumentData,
 } from "firebase/firestore";
-import { auth, db, firebaseConfig } from "./firebase.config";
+import { auth, db } from "./firebase.config";
+import { type AppRole, normalizeRole, isStaffRole } from "./roles";
+import { getAuthHeaders } from "~/lib/authHeaders";
 
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({
   prompt: "select_account",
 });
-
-import {
-  type AppRole,
-  normalizeRole,
-  isStaffRole,
-  inferRoleFromEmail,
-} from "./roles";
 
 export interface FirestoreUserProfile {
   uid: string;
@@ -56,32 +45,45 @@ export interface FirestoreUserProfile {
     district?: string;
     postalCode?: string;
   };
-  assignedPassword?: string;
-  temporaryPassword?: string;
   passwordUpdatedAt?: string | unknown;
   createdAt?: string | unknown;
   lastLoginAt?: string | unknown;
 }
 
 /**
- * Sync user profile to Cloud Firestore 'users' collection with role preservation & email-based role inference
+ * Reads the cryptographically signed `role` custom claim from the active Firebase ID token.
+ */
+export const getVerifiedClaimRole = async (
+  user?: User | null,
+  forceRefresh = false
+): Promise<AppRole> => {
+  const target = user || auth.currentUser;
+  if (!target) return "customer";
+  try {
+    const tokenResult = await target.getIdTokenResult(forceRefresh);
+    return normalizeRole(tokenResult?.claims?.role as string | undefined);
+  } catch {
+    return "customer";
+  }
+};
+
+/**
+ * Sync signed-in user profile to Cloud Firestore `users/{uid}`.
+ * SECURITY: New profiles always default to `"customer"`; client callers can NEVER elevate `role`.
  */
 export const syncUserToFirestore = async (
   user: User,
   additionalData?: Partial<FirestoreUserProfile>
 ): Promise<FirestoreUserProfile> => {
-  const targetEmail = user.email || additionalData?.email || "";
-  const inferredRole = inferRoleFromEmail(
-    targetEmail,
-    additionalData?.role || undefined
-  );
+  const targetEmail = (user.email || additionalData?.email || "").trim().toLowerCase();
+  const claimRole = await getVerifiedClaimRole(user);
 
-  const defaultProfile: FirestoreUserProfile = {
+  const fallbackProfile: FirestoreUserProfile = {
     uid: user.uid,
     email: targetEmail,
-    displayName: user.displayName || targetEmail.split("@")[0] || "User",
+    displayName: user.displayName || targetEmail.split("@")[0] || "Customer",
     photoURL: user.photoURL || "",
-    role: inferredRole,
+    role: claimRole,
     phoneNumber: additionalData?.phoneNumber || "",
     deliveryAddress: additionalData?.deliveryAddress || {},
   };
@@ -92,214 +94,108 @@ export const syncUserToFirestore = async (
 
     if (snap.exists()) {
       const existing = snap.data() as DocumentData;
-      const existingRawRole =
-        existing.role || existing.Role || existing.userRole || existing.appRole;
+      const dbRole = normalizeRole(existing.role as string | undefined);
+      const effectiveRole: AppRole = isStaffRole(claimRole) ? claimRole : dbRole;
 
-      // Preserve existing staff role if present; otherwise infer from email
-      const verifiedRole = isStaffRole(existingRawRole)
-        ? normalizeRole(existingRawRole)
-        : inferRoleFromEmail(targetEmail, existingRawRole || additionalData?.role);
-
-      const updatedProfile: FirestoreUserProfile = {
+      const safeUpdate = {
         uid: user.uid,
         email: targetEmail || existing.email || "",
         displayName:
-          user.displayName || existing.displayName || defaultProfile.displayName,
+          user.displayName || existing.displayName || fallbackProfile.displayName,
         photoURL: user.photoURL || existing.photoURL || "",
-        role: verifiedRole,
         phoneNumber: existing.phoneNumber || additionalData?.phoneNumber || "",
         deliveryAddress:
           existing.deliveryAddress || additionalData?.deliveryAddress || {},
+        lastLoginAt: serverTimestamp(),
       };
 
-      await setDoc(
-        userRef,
-        {
-          ...updatedProfile,
-          lastLoginAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
+      // Do NOT write `role` from client update — rules forbid client role mutation
+      await setDoc(userRef, safeUpdate, { merge: true });
 
-      return updatedProfile;
-    } else {
-      // Check if user was pre-created in Firestore under custom ID or by email
-      if (targetEmail) {
-        try {
-          const q = query(
-            collection(db, "users"),
-            where("email", "==", targetEmail.toLowerCase().trim())
-          );
-          const emailSnap = await getDocs(q);
-          if (!emailSnap.empty) {
-            const preDoc = emailSnap.docs[0].data();
-            const preRole =
-              preDoc.role || preDoc.Role || preDoc.userRole || preDoc.appRole;
-            const verifiedRole = isStaffRole(preRole)
-              ? normalizeRole(preRole)
-              : inferRoleFromEmail(targetEmail, preRole);
-
-            const linkedProfile: FirestoreUserProfile = {
-              uid: user.uid,
-              email: targetEmail,
-              displayName:
-                user.displayName || preDoc.displayName || defaultProfile.displayName,
-              photoURL: user.photoURL || preDoc.photoURL || "",
-              role: verifiedRole,
-              phoneNumber: preDoc.phoneNumber || "",
-              deliveryAddress: preDoc.deliveryAddress || {},
-            };
-
-            await setDoc(
-              userRef,
-              {
-                ...linkedProfile,
-                lastLoginAt: serverTimestamp(),
-                createdAt: preDoc.createdAt || serverTimestamp(),
-              },
-              { merge: true }
-            );
-
-            return linkedProfile;
-          }
-        } catch (emailQueryErr) {
-          console.warn("Could not query users by email in syncUser:", emailQueryErr);
-        }
-      }
-
-      await setDoc(
-        userRef,
-        {
-          ...defaultProfile,
-          createdAt: serverTimestamp(),
-          lastLoginAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
-
-      return defaultProfile;
+      return {
+        ...safeUpdate,
+        role: effectiveRole,
+      };
     }
+
+    const newCustomerDoc = {
+      uid: user.uid,
+      email: targetEmail,
+      displayName: fallbackProfile.displayName,
+      photoURL: fallbackProfile.photoURL,
+      role: "customer" as AppRole,
+      phoneNumber: additionalData?.phoneNumber || "",
+      deliveryAddress: additionalData?.deliveryAddress || {},
+      createdAt: serverTimestamp(),
+      lastLoginAt: serverTimestamp(),
+    };
+
+    await setDoc(userRef, newCustomerDoc, { merge: true });
+
+    return {
+      ...fallbackProfile,
+      role: isStaffRole(claimRole) ? claimRole : "customer",
+    };
   } catch (err) {
     console.warn("Could not sync user to Firestore:", err);
-    return defaultProfile;
+    return fallbackProfile;
   }
 };
 
 /**
- * Fetch a customer user profile from Firestore by UID with email fallback & role self-healing
+ * Fetch a user profile from Firestore by UID, resolving authoritative role from
+ * Firebase Auth custom claims first, then the server-controlled Firestore `users/{uid}.role`.
  */
 export const getUserProfileFromFirestore = async (
   uid: string,
   fallbackEmail?: string | null
 ): Promise<FirestoreUserProfile | null> => {
+  const claimRole =
+    auth.currentUser && auth.currentUser.uid === uid
+      ? await getVerifiedClaimRole(auth.currentUser)
+      : "customer";
+
   try {
     const userRef = doc(db, "users", uid);
     const snap = await getDoc(userRef);
     if (snap.exists()) {
       const data = snap.data();
-      const rawRole =
-        data.role || data.Role || data.userRole || data.appRole || data.type;
-      const email = data.email || fallbackEmail || "";
-      const verifiedRole = isStaffRole(rawRole)
-        ? normalizeRole(rawRole)
-        : inferRoleFromEmail(email, rawRole);
-
-      // Self-heal: If user has a staff email but was stored as customer or missing, heal in Firestore
-      if (rawRole !== verifiedRole && isStaffRole(verifiedRole)) {
-        setDoc(
-          userRef,
-          { role: verifiedRole, updatedAt: serverTimestamp() },
-          { merge: true }
-        ).catch(() => {});
-      }
+      const dbRole = normalizeRole(data.role as string | undefined);
+      const effectiveRole: AppRole = isStaffRole(claimRole) ? claimRole : dbRole;
 
       return {
         uid,
-        email,
+        email: data.email || fallbackEmail || "",
         displayName: data.displayName || "",
         photoURL: data.photoURL || "",
-        role: verifiedRole,
+        role: effectiveRole,
         phoneNumber: data.phoneNumber || "",
         deliveryAddress: data.deliveryAddress || {},
       };
     }
 
-    // Fallback: If not found by UID, search by email in case document was created with custom id
     if (fallbackEmail) {
-      try {
-        const q = query(
-          collection(db, "users"),
-          where("email", "==", fallbackEmail.toLowerCase().trim())
-        );
-        const querySnap = await getDocs(q);
-        if (!querySnap.empty) {
-          const matchDoc = querySnap.docs[0];
-          const data = matchDoc.data();
-          const rawRole =
-            data.role || data.Role || data.userRole || data.appRole;
-          const verifiedRole = isStaffRole(rawRole)
-            ? normalizeRole(rawRole)
-            : inferRoleFromEmail(fallbackEmail, rawRole);
-
-          const profile: FirestoreUserProfile = {
-            uid,
-            email: fallbackEmail,
-            displayName: data.displayName || "",
-            photoURL: data.photoURL || "",
-            role: verifiedRole,
-            phoneNumber: data.phoneNumber || "",
-            deliveryAddress: data.deliveryAddress || {},
-          };
-
-          // Link/save to users/{uid} for immediate subsequent lookups
-          setDoc(
-            userRef,
-            { ...profile, updatedAt: serverTimestamp() },
-            { merge: true }
-          ).catch(() => {});
-
-          return profile;
-        }
-      } catch (qErr) {
-        console.warn("Could not query users by email fallback:", qErr);
-      }
-
-      // If document doesn't exist anywhere in Firestore yet, infer role from email
-      const inferredRole = inferRoleFromEmail(fallbackEmail, null);
-      if (isStaffRole(inferredRole)) {
-        const autoProfile: FirestoreUserProfile = {
-          uid,
-          email: fallbackEmail,
-          displayName: fallbackEmail.split("@")[0] || "Staff Member",
-          photoURL: "",
-          role: inferredRole,
-          phoneNumber: "",
-          deliveryAddress: {},
-        };
-        setDoc(
-          userRef,
-          {
-            ...autoProfile,
-            createdAt: serverTimestamp(),
-            lastLoginAt: serverTimestamp(),
-          },
-          { merge: true }
-        ).catch(() => {});
-        return autoProfile;
-      }
+      return {
+        uid,
+        email: fallbackEmail,
+        displayName: fallbackEmail.split("@")[0] || "Customer",
+        photoURL: "",
+        role: claimRole,
+        phoneNumber: "",
+        deliveryAddress: {},
+      };
     }
 
     return null;
   } catch (error) {
     console.warn("Failed to fetch user profile from Firestore:", error);
     if (fallbackEmail) {
-      const inferredRole = inferRoleFromEmail(fallbackEmail, null);
       return {
         uid,
         email: fallbackEmail,
-        displayName: fallbackEmail.split("@")[0] || "User",
+        displayName: fallbackEmail.split("@")[0] || "Customer",
         photoURL: "",
-        role: inferredRole,
+        role: claimRole,
         phoneNumber: "",
         deliveryAddress: {},
       };
@@ -309,18 +205,19 @@ export const getUserProfileFromFirestore = async (
 };
 
 /**
- * Update user profile in Firestore
+ * Update non-privileged customer profile fields in Firestore (never touches `role`).
  */
 export const updateUserProfileInFirestore = async (
   uid: string,
   updates: Partial<FirestoreUserProfile>
 ): Promise<boolean> => {
   try {
+    const { role: _ignoredRole, ...safeUpdates } = updates;
     const userRef = doc(db, "users", uid);
     await setDoc(
       userRef,
       {
-        ...updates,
+        ...safeUpdates,
         updatedAt: serverTimestamp(),
       },
       { merge: true }
@@ -332,9 +229,6 @@ export const updateUserProfileInFirestore = async (
   }
 };
 
-/**
- * Sign in using Google OAuth popup
- */
 export const signInWithGoogle = async (rememberMe: boolean = true) => {
   if (typeof window !== "undefined") {
     try {
@@ -354,9 +248,6 @@ export const signInWithGoogle = async (rememberMe: boolean = true) => {
   return { ...result, profile };
 };
 
-/**
- * Register a new user with Email, Password and optional Display Name
- */
 export const registerWithEmail = async (
   email: string,
   password: string,
@@ -373,9 +264,6 @@ export const registerWithEmail = async (
   return { ...result, profile };
 };
 
-/**
- * Login user with Email and Password with optional Remember Me persistence
- */
 export const loginWithEmail = async (
   email: string,
   password: string,
@@ -399,30 +287,18 @@ export const loginWithEmail = async (
   return { ...result, profile };
 };
 
-/**
- * Send password reset email
- */
 export const resetPassword = (email: string) => {
   return sendPasswordResetEmail(auth, email);
 };
 
-/**
- * Sign out current user
- */
 export const logout = () => {
   return signOut(auth);
 };
 
-/**
- * Subscribe to Firebase auth state changes
- */
 export const subscribeToAuthChanges = (callback: NextOrObserver<User>) => {
   return onAuthStateChanged(auth, callback);
 };
 
-/**
- * Format common Firebase Auth error codes into human-readable messages
- */
 export const formatAuthError = (error: unknown): string => {
   if (!error || typeof error !== "object") {
     return "An unknown error occurred.";
@@ -463,7 +339,7 @@ export {
 };
 
 /**
- * Admin: Fetch all registered customers and users from Firestore
+ * Staff: Fetch registered users from Firestore (strictly excludes any password fields).
  */
 export const fetchAllCustomersFromFirestore = async (): Promise<
   FirestoreUserProfile[]
@@ -479,11 +355,9 @@ export const fetchAllCustomersFromFirestore = async (): Promise<
           email: data.email || "",
           displayName: data.displayName || "Customer",
           photoURL: data.photoURL || "",
-          role: data.role || "customer",
+          role: normalizeRole(data.role as string | undefined),
           phoneNumber: data.phoneNumber || "",
           deliveryAddress: data.deliveryAddress || {},
-          assignedPassword: data.assignedPassword || data.temporaryPassword || "",
-          temporaryPassword: data.temporaryPassword || data.assignedPassword || "",
           createdAt: data.createdAt,
           lastLoginAt: data.lastLoginAt,
         };
@@ -492,61 +366,47 @@ export const fetchAllCustomersFromFirestore = async (): Promise<
   } catch (err) {
     console.warn("Could not fetch customers from Firestore:", err);
   }
-
   return [];
 };
 
+async function callAdminStaffApi(payload: Record<string, unknown>) {
+  const headers = await getAuthHeaders();
+  const res = await fetch("/api/admin/staff", {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok || data?.error) {
+    throw new Error(data?.error || "Administrator action failed.");
+  }
+  return data;
+}
+
 /**
- * Admin: Update customer or staff role (e.g. promote to manager, salesman, admin, or demote to customer)
+ * Admin: Update customer or staff role via server-verified Firebase Admin Custom Claims.
  */
 export const updateCustomerRoleInFirestore = async (
   uid: string,
   role: AppRole | string
 ): Promise<boolean> => {
-  try {
-    const userRef = doc(db, "users", uid);
-    await setDoc(
-      userRef,
-      {
-        role,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
-    return true;
-  } catch (err) {
-    console.error("Could not update customer role in Firestore:", err);
-    throw err;
-  }
+  await callAdminStaffApi({ intent: "updateRole", uid, role });
+  return true;
 };
 
 /**
- * Admin: Delete customer profile document from Firestore
+ * Admin: Delete user account via Firebase Admin SDK (removes both Auth user & Firestore profile).
  */
-export const deleteCustomerInFirestore = async (
-  uid: string
-): Promise<boolean> => {
-  try {
-    await deleteDoc(doc(db, "users", uid));
-    return true;
-  } catch (err) {
-    console.error("Could not delete customer document in Firestore:", err);
-    throw err;
-  }
+export const deleteCustomerInFirestore = async (uid: string): Promise<boolean> => {
+  await callAdminStaffApi({ intent: "deleteUser", uid });
+  return true;
 };
 
-/**
- * Delete any user record in Firestore (alias)
- */
 export const deleteUserInFirestore = deleteCustomerInFirestore;
-
-/**
- * Update user account info in Firestore (alias)
- */
 export const updateUserAccountInFirestore = updateUserProfileInFirestore;
 
 /**
- * Change currently authenticated user's password in live Firebase Auth
+ * Change currently authenticated user's password in live Firebase Auth.
  */
 export const changeCurrentUserPassword = async (
   newPassword: string
@@ -555,11 +415,10 @@ export const changeCurrentUserPassword = async (
     throw new Error("No authenticated user is currently signed in.");
   }
   await updatePassword(auth.currentUser, newPassword);
-  // Also log timestamp in firestore
   try {
     await updateUserProfileInFirestore(auth.currentUser.uid, {
-      updatedAt: serverTimestamp(),
-    } as any);
+      passwordUpdatedAt: serverTimestamp(),
+    });
   } catch (err) {
     console.warn("Could not record password timestamp in Firestore:", err);
   }
@@ -567,7 +426,8 @@ export const changeCurrentUserPassword = async (
 };
 
 /**
- * Admin: Assign a new temporary password and/or send an official Firebase password reset email to a target user
+ * Admin: Update a user's live Firebase Auth password securely server-side
+ * and/or send an official Firebase password reset email. NEVER writes plaintext passwords to Firestore.
  */
 export const adminSetUserPasswordOrReset = async (
   targetUid: string,
@@ -578,18 +438,14 @@ export const adminSetUserPasswordOrReset = async (
   let emailSent = false;
   let passwordSaved = false;
 
-  const updates: Record<string, unknown> = {
-    passwordUpdatedAt: serverTimestamp(),
-  };
-
   if (newPassword && newPassword.trim().length >= 6) {
-    updates.temporaryPassword = newPassword.trim();
-    updates.assignedPassword = newPassword.trim();
+    await callAdminStaffApi({
+      intent: "setPassword",
+      uid: targetUid,
+      newPassword: newPassword.trim(),
+    });
     passwordSaved = true;
   }
-
-  const userRef = doc(db, "users", targetUid);
-  await setDoc(userRef, updates, { merge: true });
 
   if (sendEmail && targetEmail) {
     await sendPasswordResetEmail(auth, targetEmail);
@@ -600,8 +456,8 @@ export const adminSetUserPasswordOrReset = async (
 };
 
 /**
- * Admin: Create a new staff account (manager or salesman, or admin)
- * Uses a secondary Firebase App instance so the current admin is NOT logged out!
+ * Admin: Create a new staff account securely server-side via Firebase Admin SDK
+ * with cryptographically signed Custom Claims and zero plaintext password storage.
  */
 export const adminCreateStaffAccount = async (params: {
   email: string;
@@ -616,63 +472,9 @@ export const adminCreateStaffAccount = async (params: {
     postalCode?: string;
   };
 }): Promise<FirestoreUserProfile> => {
-  const { email, password, displayName, role, phoneNumber, deliveryAddress } =
-    params;
-
-  // Initialize or get secondary auth instance to prevent switching current admin user
-  const existingApp = getApps().find((a) => a.name === "SecondaryStaffAuth");
-  const secondaryApp =
-    existingApp || initializeApp(firebaseConfig, "SecondaryStaffAuth");
-  const secondaryAuth = getAuth(secondaryApp);
-
-  let newUid = "";
-  try {
-    const cred = await createUserWithEmailAndPassword(
-      secondaryAuth,
-      email.trim(),
-      password.trim()
-    );
-    newUid = cred.user.uid;
-    if (displayName) {
-      await updateProfile(cred.user, { displayName: displayName.trim() });
-    }
-  } catch (err: unknown) {
-    throw err;
-  } finally {
-    // Immediately sign out secondary auth so it doesn't keep a session
-    try {
-      await signOut(secondaryAuth);
-    } catch {
-      // ignore
-    }
-  }
-
-  // Create/Save the user profile in Firestore
-  const newStaffProfile: FirestoreUserProfile = {
-    uid: newUid,
-    email: email.trim(),
-    displayName: displayName.trim(),
-    photoURL: "",
-    role,
-    phoneNumber: phoneNumber?.trim() || "",
-    deliveryAddress: deliveryAddress || {},
-    assignedPassword: password.trim(),
-    temporaryPassword: password.trim(),
-  };
-
-  const userRef = doc(db, "users", newUid);
-  await setDoc(
-    userRef,
-    {
-      ...newStaffProfile,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-      lastLoginAt: serverTimestamp(),
-    },
-    { merge: true }
-  );
-
-  return newStaffProfile;
+  const res = await callAdminStaffApi({
+    intent: "createStaff",
+    ...params,
+  });
+  return res.profile as FirestoreUserProfile;
 };
-
-

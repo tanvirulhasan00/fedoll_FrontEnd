@@ -448,7 +448,7 @@ export const initialProducts: ProductItem[] = [
     rating: 4.9,
     reviewCount: 178,
     images: [
-      "https://images.unsplash.com/photo-1542272604-780c96856592?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1582552938357-32b906df40cb?auto=format&fit=crop&w=800&q=80",
       "https://images.unsplash.com/photo-1582552938357-32b906df40cb?auto=format&fit=crop&w=800&q=80",
     ],
     description:

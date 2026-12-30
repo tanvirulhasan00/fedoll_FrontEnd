@@ -1167,9 +1167,6 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                       const norm = normalizeRole(staff.role);
                       const config = getRoleConfig(norm);
                       const isCurrentSelf = staff.uid === currentAdminUid;
-                      const staffPwd =
-                        staff.assignedPassword || staff.temporaryPassword;
-                      const isPwdRevealed = Boolean(revealedPasswords[staff.uid]);
 
                       const editCheck = canEditUser(
                         currentUserRole,
@@ -1269,52 +1266,12 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                             </span>
                           </td>
 
-                          {/* Password Cell (Admin Only!) */}
+                          {/* Password Cell (Managed strictly by Firebase Auth — zero plaintext stored) */}
                           {isSuper && (
                             <td className="py-3.5 px-4 text-center">
-                              {staffPwd ? (
-                                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-stone-100 dark:bg-neutral-800 border border-stone-200 dark:border-neutral-700">
-                                  <span className="font-mono text-[11px] text-stone-900 dark:text-neutral-100 font-bold select-all">
-                                    {isPwdRevealed ? staffPwd : "••••••••"}
-                                  </span>
-
-                                  {/* Toggle reveal */}
-                                  <button
-                                    type="button"
-                                    onClick={() => togglePasswordReveal(staff.uid)}
-                                    className="p-1 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 transition cursor-pointer"
-                                    title={
-                                      isPwdRevealed ? "Hide password" : "Show password"
-                                    }
-                                  >
-                                    {isPwdRevealed ? (
-                                      <EyeSlashIcon className="size-3.5 text-stone-600 dark:text-neutral-300" />
-                                    ) : (
-                                      <EyeIcon className="size-3.5 text-stone-400" />
-                                    )}
-                                  </button>
-
-                                  {/* Copy password */}
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleCopyStaffPassword(staff.uid, staffPwd)
-                                    }
-                                    className="p-1 text-stone-400 hover:text-orange-600 transition cursor-pointer"
-                                    title="Copy password to clipboard"
-                                  >
-                                    {copiedStaffPasswordUid === staff.uid ? (
-                                      <CheckIcon className="size-3.5 text-emerald-600" />
-                                    ) : (
-                                      <DocumentDuplicateIcon className="size-3.5 text-stone-400" />
-                                    )}
-                                  </button>
-                                </div>
-                              ) : (
-                                <span className="text-[10px] text-gray-400 italic font-mono">
-                                  Not recorded
-                                </span>
-                              )}
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                                Firebase Auth
+                              </span>
                             </td>
                           )}
 
@@ -2031,18 +1988,9 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         </span>
                       </div>
 
-                      {/* Display current password if known for Admin */}
-                      {isSuper &&
-                        (userToChangePassword.assignedPassword ||
-                          userToChangePassword.temporaryPassword) && (
-                          <div className="pt-2 border-t border-stone-200/60 dark:border-neutral-700/60 flex items-center justify-between text-[11px]">
-                            <span className="text-gray-500">Current on file:</span>
-                            <span className="font-mono font-bold text-stone-800 dark:text-stone-200 bg-stone-200/80 dark:bg-neutral-700/80 px-2 py-0.5 rounded-sm select-all">
-                              {userToChangePassword.assignedPassword ||
-                                userToChangePassword.temporaryPassword}
-                            </span>
-                          </div>
-                        )}
+                      <div className="pt-2 border-t border-stone-200/60 dark:border-neutral-700/60 text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+                        Passwords are managed strictly in Firebase Auth — never stored in plain text.
+                      </div>
                     </div>
                   )}
 

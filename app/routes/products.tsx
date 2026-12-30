@@ -10,6 +10,7 @@ import { useAppDispatch, useAppSelector } from "~/redux/hooks/hook";
 import {
   fetchProducts,
   fetchProductCategories,
+  setProducts,
   setProductCategory,
   setProductSearchQuery,
   setSortBy,
@@ -17,6 +18,8 @@ import {
   resetProductFilters,
   setProductCategories,
 } from "~/redux/features/productSlice";
+import { loadCatalogForSsr } from "~/services/catalog.server";
+import { getProductHref } from "~/lib/slugs";
 import { setQuickViewProduct, toggleWishlistAsync } from "~/redux/features/homeSlice";
 import { addToCart } from "~/redux/features/cart/cartSlice";
 import {
@@ -54,19 +57,37 @@ import {
   isProductInCategory,
 } from "~/firebase";
 
-export function meta({}: Route.MetaArgs) {
+export async function loader({ request }: Route.LoaderArgs) {
+  const url = new URL(request.url);
+  const categoryParam = url.searchParams.get("category") || "";
+  const searchParam = url.searchParams.get("search") || "";
+  const { products, categories } = await loadCatalogForSsr(150);
+  return {
+    initialProducts: products,
+    initialCategories: categories,
+    categoryParam,
+    searchParam,
+  };
+}
+
+export function meta({ loaderData }: Route.MetaArgs) {
+  const cat = loaderData?.categoryParam;
+  const search = loaderData?.searchParam;
+  const title = search
+    ? `Search "${search}" | SilkenDrift Bangladesh`
+    : cat
+    ? `${cat} Collection | SilkenDrift Bangladesh`
+    : "Products & Collections | SilkenDrift Bangladesh";
+
   return [
-    { title: "Products & Collections | SilkenDrift Bangladesh" },
+    { title },
     {
       name: "description",
       content:
-        "Explore SilkenDrift's complete collection of export-quality garments: selvedge denim jackets, double-layer wool coats, stretch workwear, and heavy combed cotton essentials in Bangladesh.",
+        "Explore SilkenDrift's complete collection of export-quality garments: selvedge denim jackets, hoodies, workwear, shirts, and trousers with Express COD & bKash across Bangladesh.",
     },
-    {
-      name: "keywords",
-      content:
-        "SilkenDrift products, Bangladesh clothing shop, selvedge denim, wool coats Dhaka, workwear blazers, casual shirts Bangladesh",
-    },
+    { property: "og:title", content: title },
+    { property: "og:type", content: "website" },
   ];
 }
 
@@ -266,7 +287,7 @@ const CatalogProductCard: React.FC<CatalogProductCardProps> = ({
           </div>
 
           <Link
-            to={`/products/${product.id}`}
+            to={getProductHref(product)}
             className="block text-sm font-bold text-gray-900 dark:text-white hover:text-orange-600 dark:hover:text-orange-400 transition line-clamp-1"
           >
             {product.name}
@@ -328,19 +349,25 @@ const CatalogProductCard: React.FC<CatalogProductCardProps> = ({
   );
 };
 
-export default function ProductsPage() {
+export default function ProductsPage({ loaderData }: Route.ComponentProps) {
   const dispatch = useAppDispatch();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const {
-    items: products,
-    categories,
+    items: reduxProducts,
+    categories: reduxCategories,
     selectedCategory,
     searchQuery,
     sortBy,
     onlyInStock,
-    loading,
+    loading: reduxLoading,
   } = useAppSelector((state) => state.products);
+
+  const products =
+    reduxProducts.length > 0 ? reduxProducts : loaderData?.initialProducts || [];
+  const categories =
+    reduxCategories.length > 0 ? reduxCategories : loaderData?.initialCategories || [];
+  const loading = reduxLoading && products.length === 0;
 
   const { user } = useAppSelector((state) => state.auth);
   const { wishlistIds } = useAppSelector((state) => state.home);
@@ -411,18 +438,18 @@ export default function ProductsPage() {
   }, [searchParams, categories, dispatch]);
 
   useEffect(() => {
-    dispatch(fetchProducts());
-    dispatch(fetchProductCategories());
+    if (loaderData?.initialProducts && loaderData.initialProducts.length > 0) {
+      dispatch(setProducts(loaderData.initialProducts));
+    } else {
+      dispatch(fetchProducts());
+    }
 
-    // Subscribe to realtime updates from Firestore product_categories collection
-    const unsubscribe = subscribeToCategoriesFromFirestore((liveCats) => {
-      dispatch(setProductCategories(liveCats));
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, [dispatch]);
+    if (loaderData?.initialCategories && loaderData.initialCategories.length > 0) {
+      dispatch(setProductCategories(loaderData.initialCategories));
+    } else {
+      dispatch(fetchProductCategories());
+    }
+  }, [dispatch, loaderData?.initialProducts, loaderData?.initialCategories]);
 
   const handleCategoryChange = (catIdentifier: string) => {
     if (!catIdentifier || catIdentifier === "All" || catIdentifier === "all") {

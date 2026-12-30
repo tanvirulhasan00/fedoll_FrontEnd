@@ -4,6 +4,11 @@ import {
   analyzeProductWithGeminiServer,
   generateGhostMannequinOverlayServer,
 } from "~/services/geminiTryOn.server";
+import {
+  verifyRequestAuth,
+  enforceRateLimit,
+  isAdminSdkConfigured,
+} from "~/services/firebaseAdmin.server";
 
 export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST") {
@@ -14,13 +19,19 @@ export async function action({ request }: ActionFunctionArgs) {
   }
 
   try {
+    enforceRateLimit(request, "ai-create-overlay", 20, 60_000);
+
     const body = await request.json();
     const imageUrl = body?.imageUrl;
     const productName = body?.productName;
-    const apiKey = body?.apiKey;
     const mode: "ai-ghost-mannequin" | "analyze-only" =
       body?.mode === "analyze-only" ? "analyze-only" : "ai-ghost-mannequin";
     const categoryOverride = body?.categoryOverride;
+
+    // Require verified staff token for admin ghost-mannequin generation when Admin SDK is active
+    if (mode === "ai-ghost-mannequin" && isAdminSdkConfigured()) {
+      await verifyRequestAuth(request, { requireStaff: true });
+    }
 
     if (!imageUrl || typeof imageUrl !== "string") {
       return Response.json(
@@ -36,8 +47,7 @@ export async function action({ request }: ActionFunctionArgs) {
     const analysis = await analyzeProductWithGeminiServer(
       sourceImage.base64,
       sourceImage.mimeType,
-      productName,
-      apiKey
+      productName
     );
 
     if (
@@ -65,8 +75,7 @@ export async function action({ request }: ActionFunctionArgs) {
         sourceImage.base64,
         sourceImage.mimeType,
         analysis,
-        productName,
-        apiKey
+        productName
       );
 
       return Response.json({
@@ -102,6 +111,7 @@ export async function action({ request }: ActionFunctionArgs) {
       });
     }
   } catch (error: unknown) {
+    if (error instanceof Response) return error;
     const err = error as Error;
     console.error("Error in AI overlay generation route:", err);
     return Response.json(

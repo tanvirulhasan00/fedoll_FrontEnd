@@ -43,7 +43,7 @@ const LEGACY_SEED_EMAILS = new Set([
 
 export const initialSubscribers: NewsletterSubscriber[] = [];
 
-const LOCAL_STORAGE_KEY = "fedoll_newsletter_subscribers_v2";
+const LOCAL_STORAGE_KEY = "silkendrift_newsletter_subscribers_v2";
 
 export const getLocalSubscribers = (): NewsletterSubscriber[] => {
   if (typeof window === "undefined") return [];
@@ -100,52 +100,17 @@ export const subscribeNewsletter = async (
   const existingLocal = localList.find((s) => s.email.toLowerCase() === trimmedEmail);
 
   try {
+    // Public clients are create-only on `newsletters` (rules block public reads to prevent email scraping).
     const newsletterCollection = collection(db, "newsletters");
 
-    // Check if this email already exists in Firestore
-    const existingQuery = query(
-      newsletterCollection,
-      where("email", "==", trimmedEmail)
-    );
-    const existingSnapshot = await getDocs(existingQuery);
-
-    if (!existingSnapshot.empty) {
-      const docItem = existingSnapshot.docs[0];
-      const data = docItem.data() as DocumentData;
-
-      if (data.status === "active") {
-        return {
-          success: true,
-          alreadySubscribed: true,
-          message: "You are already subscribed to our VIP newsletter!",
-          email: trimmedEmail,
-          discountCode: "WELCOME10",
-        };
-      } else {
-        // Reactivate previously unsubscribed email
-        await updateDoc(doc(db, "newsletters", docItem.id), {
-          status: "active",
-          subscribedAt: new Date().toISOString(),
-          updatedAt: serverTimestamp(),
-          source: source || data.source || "Storefront Footer",
-        });
-
-        const updatedLocal = localList.map((item) =>
-          item.email.toLowerCase() === trimmedEmail
-            ? { ...item, status: "active" as const, subscribedAt: new Date().toISOString() }
-            : item
-        );
-        saveLocalSubscribers(updatedLocal);
-
-        return {
-          success: true,
-          alreadySubscribed: false,
-          message: "Welcome back! Your VIP newsletter subscription has been reactivated.",
-          email: trimmedEmail,
-          id: docItem.id,
-          discountCode: "WELCOME10",
-        };
-      }
+    if (existingLocal && existingLocal.status === "active") {
+      return {
+        success: true,
+        alreadySubscribed: true,
+        message: "You are already subscribed to our VIP newsletter!",
+        email: trimmedEmail,
+        discountCode: "WELCOME10",
+      };
     }
 
     // Add new subscription document in Firestore

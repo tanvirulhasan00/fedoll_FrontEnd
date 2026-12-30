@@ -13,6 +13,7 @@ import {
   CloudArrowUpIcon,
 } from "@heroicons/react/24/outline";
 import { toast } from "sonner";
+import { getAuthHeaders } from "~/lib/authHeaders";
 import {
   MODEL_ANATOMICAL_ANCHORS,
   extractChromaKeyCutout,
@@ -327,9 +328,10 @@ export const AdminAiOverlayModal: React.FC<AdminAiOverlayModalProps> = ({
     );
 
     try {
+      const headers = await getAuthHeaders();
       const res = await fetch("/api/ai/create-overlay", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           imageUrl: targetUrl,
           productName,

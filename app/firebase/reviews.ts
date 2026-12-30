@@ -53,7 +53,11 @@ export const fetchReviewsByProductId = async (
 
   try {
     const reviewsRef = collection(db, "reviews");
-    const q = query(reviewsRef, where("productId", "==", cleanId));
+    const q = query(
+      reviewsRef,
+      where("productId", "==", cleanId),
+      where("status", "==", "published")
+    );
     const snap = await getDocs(q);
 
     if (!snap.empty) {
@@ -123,7 +127,11 @@ export const subscribeToProductReviews = (
 
   try {
     const reviewsRef = collection(db, "reviews");
-    const q = query(reviewsRef, where("productId", "==", cleanId));
+    const q = query(
+      reviewsRef,
+      where("productId", "==", cleanId),
+      where("status", "==", "published")
+    );
 
     const unsubscribe = onSnapshot(
       q,
@@ -398,7 +406,8 @@ export const createProductReview = async (
 export const fetchAllReviewsForAdmin = async (): Promise<ProductReview[]> => {
   try {
     const reviewsRef = collection(db, "reviews");
-    const snap = await getDocs(reviewsRef);
+    const q = query(reviewsRef, where("status", "==", "published"));
+    const snap = await getDocs(q);
 
     if (!snap.empty) {
       const items = snap.docs.map((docSnap) => {
@@ -435,8 +444,9 @@ export const subscribeToAllReviewsForAdmin = (
 
   try {
     const reviewsRef = collection(db, "reviews");
+    const q = query(reviewsRef, where("status", "==", "published"));
     const unsubscribe = onSnapshot(
-      reviewsRef,
+      q,
       (snap) => {
         if (!snap.empty) {
           const items = snap.docs.map((docSnap) => {
@@ -557,7 +567,8 @@ export const fetchPublishedReviews = async (
 ): Promise<ProductReview[]> => {
   try {
     const reviewsRef = collection(db, "reviews");
-    const snap = await getDocs(reviewsRef);
+    const q = query(reviewsRef, where("status", "==", "published"));
+    const snap = await getDocs(q);
 
     if (!snap.empty) {
       const items = snap.docs.map((docSnap) => {
@@ -620,8 +631,9 @@ export const subscribeToPublishedReviews = (
 
   try {
     const reviewsRef = collection(db, "reviews");
+    const q = query(reviewsRef, where("status", "==", "published"));
     const unsubscribe = onSnapshot(
-      reviewsRef,
+      q,
       (snap) => {
         if (!snap.empty) {
           const items = snap.docs.map((docSnap) => {

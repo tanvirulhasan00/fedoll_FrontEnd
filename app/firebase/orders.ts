@@ -147,12 +147,15 @@ export interface CreateOrderInput {
   bkashPaymentId?: string;
 }
 
-const LOCAL_STORAGE_KEY = "fedoll_customer_orders_v1";
+const LOCAL_STORAGE_KEY = "silkendrift_customer_orders_v1";
+const LEGACY_LOCAL_STORAGE_KEY = "fedoll_customer_orders_v1";
 
 const getLocalOrders = (): Order[] => {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(LOCAL_STORAGE_KEY) ||
+      localStorage.getItem(LEGACY_LOCAL_STORAGE_KEY);
     return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
@@ -272,8 +275,8 @@ export const createOrderInFirestore = async (
   input: CreateOrderInput
 ): Promise<Order> => {
   const randomSuffix = Math.floor(100000 + Math.random() * 900000);
-  const orderNumber = `FED-${randomSuffix}`;
-  const trackingNumber = `TRK-BD${Math.floor(10000000 + Math.random() * 90000000)}`;
+  const orderNumber = `SD-${randomSuffix}`;
+  const trackingNumber = "";
 
   const now = new Date();
   const estimatedDate = new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000);
@@ -606,25 +609,27 @@ export const requestOrderCancellationInFirestore = async (
 
   const updateFields: Partial<Order> = {
     cancellationRequest,
-    trackingTimeline: updatedTimeline,
   };
 
   try {
+    // Only write fields permitted by Firestore customer cancellation rules (`cancellationRequest`, `updatedAt`)
     const docRef = doc(db, "orders", orderId);
     await updateDoc(
       docRef,
       sanitizeForFirestore({
-        ...updateFields,
+        cancellationRequest,
         updatedAt: serverTimestamp(),
       })
     );
   } catch (err) {
     console.warn("Could not record cancellation request in Firestore:", err);
+    throw err;
   }
 
   const updatedOrderResult: Order = {
     ...existingOrder,
     ...updateFields,
+    trackingTimeline: updatedTimeline,
   };
 
   saveLocalOrder(updatedOrderResult);

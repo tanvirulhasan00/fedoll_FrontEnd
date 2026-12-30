@@ -11,6 +11,7 @@ import {
   ClockIcon,
   CheckCircleIcon,
   ExclamationCircleIcon,
+  ArrowDownTrayIcon,
 } from "@heroicons/react/24/outline";
 import type {
   Order,
@@ -20,7 +21,7 @@ import type {
   FirestoreUserProfile,
   ShippingProvider,
   ContactMessageRecord,
-  NewsletterSubscriber,
+  ReturnExchangeRequest,
 } from "~/firebase";
 import type { AdminTab } from "./AdminSidebar";
 
@@ -31,8 +32,8 @@ interface AdminOverviewTabProps {
   customers: FirestoreUserProfile[];
   shippingProviders: ShippingProvider[];
   messages?: ContactMessageRecord[];
-  subscribers?: NewsletterSubscriber[];
-  onNavigateTab: (tab: AdminTab) => void;
+  returnRequests?: ReturnExchangeRequest[];
+  onNavigateTab: (tab: AdminTab, subTab?: string) => void;
   onOpenAddProduct: () => void;
   onOpenAddCategory: () => void;
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void;
@@ -45,20 +46,111 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   customers,
   shippingProviders,
   messages = [],
-  subscribers = [],
+  returnRequests = [],
   onNavigateTab,
   onOpenAddProduct,
   onOpenAddCategory,
   onUpdateOrderStatus,
 }) => {
-  // Messages & Newsletter metrics
   const unreadMessagesCount = messages.filter((m) => m.status === "new").length;
-  const activeSubscribersCount = subscribers.filter((s) => s.status === "active").length;
+  const pendingReturnsCount = returnRequests.filter((r) => r.status === "pending").length;
 
-  // Financial computations
-  const totalRevenue = orders
-    .filter((o) => o.orderStatus !== "cancelled")
-    .reduce((sum, o) => sum + o.totalAmount, 0);
+  // Financial & P&L (COGS / Net Profit) computations
+  const activeOrders = orders.filter((o) => o.orderStatus !== "cancelled");
+  const cancelledOrders = orders.filter((o) => o.orderStatus === "cancelled");
+  const totalRevenue = activeOrders.reduce((sum, o) => sum + o.totalAmount, 0);
+
+  const productCostMap = new Map<string, number>();
+  products.forEach((p) => {
+    if (typeof p.costPrice === "number" && p.costPrice > 0) {
+      productCostMap.set(p.id, p.costPrice);
+    }
+  });
+
+  let exactCogsCount = 0;
+  let totalUnitItems = 0;
+  const estimatedCogs = activeOrders.reduce((orderAcc, o) => {
+    return (
+      orderAcc +
+      (o.items || []).reduce((itemAcc, it) => {
+        const qty = Number(it.quantity) || 1;
+        totalUnitItems += qty;
+        const knownCost = productCostMap.get(String(it.productId || it.id));
+        if (knownCost !== undefined) {
+          exactCogsCount += qty;
+          return itemAcc + knownCost * qty;
+        }
+        // Fallback estimate (45% of selling price) when product COGS hasn't been entered yet
+        return itemAcc + Math.round((Number(it.price) || 0) * 0.45) * qty;
+      }, 0)
+    );
+  }, 0);
+
+  const bkashGatewayFees = activeOrders
+    .filter((o) => o.paymentMethod === "bkash" && o.paymentStatus === "paid")
+    .reduce((sum, o) => sum + Math.round(o.totalAmount * 0.015), 0);
+
+  const cancelledValue = cancelledOrders.reduce((sum, o) => sum + o.totalAmount, 0);
+  const netProfit = Math.max(0, totalRevenue - estimatedCogs - bkashGatewayFees);
+  const netMarginPct =
+    totalRevenue > 0 ? Math.round((netProfit / totalRevenue) * 1000) / 10 : 0;
+
+  const handleExportOrdersCsv = () => {
+    if (typeof window === "undefined") return;
+    const csvSafe = (val: unknown) => {
+      const str = String(val ?? "").replace(/"/g, '""');
+      const neutralized = /^[=+\-@]/.test(str) ? `'${str}` : str;
+      return `"${neutralized}"`;
+    };
+    const headers = [
+      "Order Number",
+      "Created At",
+      "Customer Name",
+      "Phone",
+      "District",
+      "Items Qty",
+      "Subtotal (BDT)",
+      "Discount (BDT)",
+      "Shipping (BDT)",
+      "Total (BDT)",
+      "Payment Method",
+      "Payment Status",
+      "Order Status",
+      "Courier",
+      "Tracking ID",
+    ];
+    const rows = orders.map((o) =>
+      [
+        o.orderNumber,
+        o.createdAt,
+        o.customerName,
+        o.customerPhone,
+        o.shippingAddress?.district || "",
+        o.totalQuantity,
+        o.subtotal,
+        o.discount,
+        o.shippingFee,
+        o.totalAmount,
+        o.paymentMethod,
+        o.paymentStatus,
+        o.orderStatus,
+        o.courierName,
+        o.trackingNumber,
+      ]
+        .map(csvSafe)
+        .join(",")
+    );
+
+    const blob = new Blob([[headers.join(","), ...rows].join("\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `silkendrift-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const pendingOrders = orders.filter((o) =>
     ["placed", "confirmed", "processing"].includes(o.orderStatus)
@@ -101,7 +193,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
       subValue: outOfStockCount > 0 ? `${outOfStockCount} low/out of stock` : "All items in stock",
       icon: ShoppingBagIcon,
       color: "text-orange-600 bg-orange-50 dark:bg-orange-950/40 border-orange-200 dark:border-orange-800",
-      tab: "products",
+      tab: "catalog",
     },
     {
       label: "Registered Customers",
@@ -131,6 +223,15 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleExportOrdersCsv}
+            disabled={orders.length === 0}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 disabled:opacity-40 text-white font-semibold text-xs border border-stone-700 transition cursor-pointer"
+          >
+            <ArrowDownTrayIcon className="size-4" />
+            <span>Export Orders CSV</span>
+          </button>
           <button
             type="button"
             onClick={onOpenAddProduct}
@@ -183,6 +284,63 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
         })}
       </div>
 
+      {/* COGS & Net Profit Accounting Strip */}
+      <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-neutral-900 border border-stone-200/80 dark:border-neutral-800 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-black text-gray-900 dark:text-white">
+              Profit &amp; Loss Snapshot (COGS &amp; Gateway Fees)
+            </h3>
+            <p className="text-[11px] text-gray-500 dark:text-neutral-400">
+              {exactCogsCount === totalUnitItems && totalUnitItems > 0
+                ? "Calculated using exact per-garment Cost Price (COGS)."
+                : "Uses saved Cost Price (COGS) where set, and 45% estimate for items missing COGS."}
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold w-fit">
+            Net Margin: {netMarginPct}%
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div className="p-4 rounded-2xl bg-stone-50 dark:bg-neutral-950 border border-stone-200/70 dark:border-neutral-800">
+            <span className="text-[10px] font-bold uppercase text-gray-400 block">
+              Est. COGS (Garment Cost)
+            </span>
+            <span className="text-lg font-black text-gray-900 dark:text-white font-mono mt-1 block">
+              ৳{estimatedCogs.toLocaleString()}
+            </span>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-stone-50 dark:bg-neutral-950 border border-stone-200/70 dark:border-neutral-800">
+            <span className="text-[10px] font-bold uppercase text-gray-400 block">
+              bKash Fees (~1.5%)
+            </span>
+            <span className="text-lg font-black text-pink-600 dark:text-pink-400 font-mono mt-1 block">
+              ৳{bkashGatewayFees.toLocaleString()}
+            </span>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-stone-50 dark:bg-neutral-950 border border-stone-200/70 dark:border-neutral-800">
+            <span className="text-[10px] font-bold uppercase text-gray-400 block">
+              Cancelled Orders ({cancelledOrders.length})
+            </span>
+            <span className="text-lg font-black text-rose-600 dark:text-rose-400 font-mono mt-1 block">
+              ৳{cancelledValue.toLocaleString()}
+            </span>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60">
+            <span className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400 block">
+              Estimated Net Profit
+            </span>
+            <span className="text-lg font-black text-emerald-700 dark:text-emerald-300 font-mono mt-1 block">
+              ৳{netProfit.toLocaleString()}
+            </span>
+          </div>
+        </div>
+      </div>
+
       {/* Logistics & Operational Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         <div className="p-5 rounded-3xl bg-white dark:bg-neutral-900 border border-stone-200/80 dark:border-neutral-800 shadow-xs space-y-2">
@@ -190,7 +348,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             <span>INVENTORY &amp; STOCK</span>
             <button
               type="button"
-              onClick={() => onNavigateTab("inventory")}
+              onClick={() => onNavigateTab("catalog", "inventory")}
               className="text-orange-600 hover:underline text-[11px] cursor-pointer"
             >
               Audited &rarr;
@@ -216,8 +374,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             <span>COURIER PROVIDERS</span>
             <button
               type="button"
-              onClick={() => onNavigateTab("shipping")}
-              className="text-orange-600 hover:underline text-[11px]"
+              onClick={() => onNavigateTab("finance", "shipping")}
+              className="text-orange-600 hover:underline text-[11px] cursor-pointer"
             >
               Manage &rarr;
             </button>
@@ -258,8 +416,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             <span>COLLECTIONS</span>
             <button
               type="button"
-              onClick={() => onNavigateTab("categories")}
-              className="text-orange-600 hover:underline text-[11px]"
+              onClick={() => onNavigateTab("catalog", "categories")}
+              className="text-orange-600 hover:underline text-[11px] cursor-pointer"
             >
               View &rarr;
             </button>
@@ -279,8 +437,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             <span>INQUIRIES</span>
             <button
               type="button"
-              onClick={() => onNavigateTab("messages")}
-              className="text-orange-600 hover:underline text-[11px]"
+              onClick={() => onNavigateTab("reviews", "messages")}
+              className="text-orange-600 hover:underline text-[11px] cursor-pointer"
             >
               Inbox &rarr;
             </button>
@@ -298,23 +456,23 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
 
         <div className="p-5 rounded-3xl bg-white dark:bg-neutral-900 border border-stone-200/80 dark:border-neutral-800 shadow-xs space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-gray-500 dark:text-neutral-400">
-            <span>VIP SUBSCRIBERS</span>
+            <span>RETURNS &amp; EXCHANGES</span>
             <button
               type="button"
-              onClick={() => onNavigateTab("newsletters")}
-              className="text-orange-600 hover:underline text-[11px]"
+              onClick={() => onNavigateTab("orders", "returns")}
+              className="text-orange-600 hover:underline text-[11px] cursor-pointer"
             >
-              Audience &rarr;
+              Review &rarr;
             </button>
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-xl font-black text-emerald-600 dark:text-emerald-400">
-              {activeSubscribersCount} Active
+              {pendingReturnsCount} Pending
             </span>
-            <span className="text-xs text-gray-400">({subscribers.length} total)</span>
+            <span className="text-xs text-gray-400">({returnRequests.length} total)</span>
           </div>
           <p className="text-xs text-gray-500 dark:text-neutral-400">
-            Storefront newsletter audience.
+            Customer return &amp; size exchange tickets.
           </p>
         </div>
       </div>

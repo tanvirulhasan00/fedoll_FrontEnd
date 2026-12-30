@@ -16,6 +16,7 @@ import ErrorPage from "./components/main/Utilities/ErrorPage";
 import { ReduxProvider } from "~/redux/ReduxProvider";
 import { Toaster } from "~/components/ui/sonner";
 import StoreSettingsSync from "~/components/main/Utilities/StoreSettingsSync";
+import { captureException } from "~/lib/monitoring";
 import {
   defaultStoreSettings,
   fetchStoreSettings,
@@ -79,6 +80,11 @@ export const links: Route.LinksFunction = () => [
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
+  const ga4Id = (import.meta.env.VITE_GA4_MEASUREMENT_ID || "").trim();
+  const metaPixelId = (import.meta.env.VITE_META_PIXEL_ID || "").trim();
+  const safeGa4Id = /^[A-Za-z0-9_-]+$/.test(ga4Id) ? ga4Id : "";
+  const safePixelId = /^[0-9]+$/.test(metaPixelId) ? metaPixelId : "";
+
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -86,6 +92,26 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <Meta />
         <Links />
+        {safeGa4Id && (
+          <>
+            <script
+              async
+              src={`https://www.googletagmanager.com/gtag/js?id=${safeGa4Id}`}
+            />
+            <script
+              dangerouslySetInnerHTML={{
+                __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${safeGa4Id}');`,
+              }}
+            />
+          </>
+        )}
+        {safePixelId && (
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${safePixelId}');fbq('track','PageView');`,
+            }}
+          />
+        )}
       </head>
       <body>
         <ThemeProvider
@@ -127,9 +153,12 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
       error.status === 404
         ? "The requested page could not be found."
         : error.statusText || message;
-  } else if (import.meta.env.DEV && error instanceof Error) {
-    message = error.message;
-    stack = error.stack;
+  } else if (error instanceof Error) {
+    captureException(error, { route: "root-error-boundary" });
+    if (import.meta.env.DEV) {
+      message = error.message;
+      stack = error.stack;
+    }
   }
 
   return (

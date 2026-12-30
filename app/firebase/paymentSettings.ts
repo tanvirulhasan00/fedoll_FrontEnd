@@ -1,10 +1,10 @@
-import { doc, getDoc, setDoc, serverTimestamp, type DocumentData } from "firebase/firestore";
+import { doc, getDoc, type DocumentData } from "firebase/firestore";
 import { db } from "./firebase.config";
-import { sanitizeForFirestore } from "./firestore";
+import { getAuthHeaders } from "~/lib/authHeaders";
 
 export interface BkashSettings {
   enabled: boolean;
-  isSandbox: boolean; // true = Sandbox Developer Testing, false = Live Production
+  isSandbox: boolean;
   appKey: string;
   appSecret: string;
   username: string;
@@ -26,18 +26,28 @@ export interface PaymentGatewaySettings {
   updatedAt?: string;
 }
 
+export interface PublicPaymentOptions {
+  bkashEnabled: boolean;
+  bkashIsSandbox: boolean;
+  bkashMerchantNumber: string;
+  codEnabled: boolean;
+  codAdditionalFee: number;
+}
+
 /**
- * Official default bKash Developer Sandbox credentials.
- * Works out-of-the-box for tokenized checkout testing.
+ * SECURITY: No real or sandbox secrets are ever hardcoded in client-bundled files.
+ * Live/Sandbox bKash credentials live strictly in server environment variables
+ * (BKASH_APP_KEY, BKASH_APP_SECRET, BKASH_USERNAME, BKASH_PASSWORD) or the
+ * server-only Firestore doc `store_settings/payment`.
  */
 export const defaultBkashSandboxCredentials: BkashSettings = {
   enabled: true,
   isSandbox: true,
-  appKey: "4f6o0cjiki2rfm34kfdadl1eqq",
-  appSecret: "2is7hdktrekvrbljjh44ll3d9l1dtjo4pasmjvs5vl5qr3fug4b",
-  username: "sandboxTokenizedUser02",
-  password: "sandboxTokenizedUser02@12345",
-  merchantNumber: "01770618575",
+  appKey: "",
+  appSecret: "",
+  username: "",
+  password: "",
+  merchantNumber: "",
   lastTestedAt: undefined,
   lastTestStatus: undefined,
   lastTestMessage: undefined,
@@ -51,88 +61,87 @@ export const defaultPaymentSettings: PaymentGatewaySettings = {
   },
 };
 
-const LOCAL_STORAGE_KEY = "fedoll_payment_gateway_settings_v1";
-let memoryCachedSettings: PaymentGatewaySettings | null = null;
+let memoryCachedPublic: PublicPaymentOptions | null = null;
 
 /**
- * Fetch payment gateway settings from Firestore doc `store_settings/payment`.
- * Falls back to local storage and default sandbox settings.
+ * Fetches ONLY non-secret public payment flags (`store_settings/payment_public`)
+ * safe for storefront checkout browsers.
  */
-export const fetchPaymentSettings = async (): Promise<PaymentGatewaySettings> => {
-  if (memoryCachedSettings) {
-    return memoryCachedSettings;
-  }
+export const fetchPublicPaymentOptions = async (): Promise<PublicPaymentOptions> => {
+  if (memoryCachedPublic) return memoryCachedPublic;
 
-  // 1. Check local storage cache for instant rendering
-  if (typeof window !== "undefined") {
-    try {
-      const local = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (local) {
-        memoryCachedSettings = JSON.parse(local);
-      }
-    } catch {
-      // Ignore parse error
-    }
-  }
-
-  // 2. Fetch from Firestore
   try {
-    const docRef = doc(db, "store_settings", "payment");
-    const snap = await getDoc(docRef);
-
+    const snap = await getDoc(doc(db, "store_settings", "payment_public"));
     if (snap.exists()) {
-      const data = snap.data() as DocumentData;
-      const merged: PaymentGatewaySettings = {
-        bkash: {
-          ...defaultPaymentSettings.bkash,
-          ...(data.bkash || {}),
-        },
-        cod: {
-          ...defaultPaymentSettings.cod,
-          ...(data.cod || {}),
-        },
-        updatedAt: data.updatedAt || undefined,
+      const d = snap.data() as DocumentData;
+      memoryCachedPublic = {
+        bkashEnabled: d.bkashEnabled !== false,
+        bkashIsSandbox: d.bkashIsSandbox !== false,
+        bkashMerchantNumber: String(d.bkashMerchantNumber || ""),
+        codEnabled: d.codEnabled !== false,
+        codAdditionalFee: Number(d.codAdditionalFee || 0),
       };
-
-      memoryCachedSettings = merged;
-      if (typeof window !== "undefined") {
-        try {
-          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(merged));
-        } catch {
-          // ignore
-        }
-      }
-      return merged;
+      return memoryCachedPublic;
     }
   } catch (err) {
-    console.warn("Could not fetch payment settings from Firestore, using defaults:", err);
+    console.warn("Could not read public payment flags, using defaults:", err);
   }
 
-  return memoryCachedSettings || defaultPaymentSettings;
+  return {
+    bkashEnabled: true,
+    bkashIsSandbox: true,
+    bkashMerchantNumber: "",
+    codEnabled: true,
+    codAdditionalFee: 0,
+  };
 };
 
 /**
- * Save updated payment settings to Firestore doc `store_settings/payment`.
+ * Backward-compatible wrapper returning safe non-secret settings for client UI.
+ * Never exposes `appSecret` or `password` to browser memory or localStorage.
+ */
+export const fetchPaymentSettings = async (): Promise<PaymentGatewaySettings> => {
+  const pub = await fetchPublicPaymentOptions();
+  return {
+    bkash: {
+      ...defaultBkashSandboxCredentials,
+      enabled: pub.bkashEnabled,
+      isSandbox: pub.bkashIsSandbox,
+      merchantNumber: pub.bkashMerchantNumber,
+    },
+    cod: {
+      enabled: pub.codEnabled,
+      additionalFee: pub.codAdditionalFee,
+    },
+  };
+};
+
+/**
+ * Admin: Persists payment settings strictly through the authenticated server API
+ * (`/api/bkash/test-connection` with `intent: "save"`), which stores private credentials
+ * server-side via Firebase Admin and updates public flags safely.
  */
 export const savePaymentSettings = async (
   settings: PaymentGatewaySettings
 ): Promise<void> => {
-  const clean = sanitizeForFirestore({
-    ...settings,
-    updatedAt: new Date().toISOString(),
-    firestoreUpdatedAt: serverTimestamp(),
+  const headers = await getAuthHeaders();
+  const res = await fetch("/api/bkash/test-connection", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      intent: "save",
+      settings,
+    }),
   });
-
-  const docRef = doc(db, "store_settings", "payment");
-  await setDoc(docRef, clean, { merge: true });
-
-  memoryCachedSettings = settings;
-  if (typeof window !== "undefined") {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(settings));
-    } catch {
-      // ignore
-    }
+  const data = await res.json();
+  if (!res.ok || data?.error || data?.success === false) {
+    throw new Error(data?.error || data?.message || "Could not save payment settings.");
   }
+  memoryCachedPublic = {
+    bkashEnabled: settings.bkash.enabled,
+    bkashIsSandbox: settings.bkash.isSandbox,
+    bkashMerchantNumber: settings.bkash.merchantNumber || "",
+    codEnabled: settings.cod.enabled,
+    codAdditionalFee: Number(settings.cod.additionalFee || 0),
+  };
 };
-

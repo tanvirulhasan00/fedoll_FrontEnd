@@ -1,121 +1,231 @@
 import { redirect, type LoaderFunctionArgs, type ActionFunctionArgs } from "react-router";
-import { fetchPaymentSettings } from "~/firebase/paymentSettings";
+import { FieldValue } from "firebase-admin/firestore";
+import { getServerPaymentConfig } from "~/services/bkashConfig.server";
 import { executeBkashPayment } from "~/services/bkashService";
-import {
-  findOrderByPaymentId,
-  getOrderById,
-  updateOrderPaymentSuccess,
-  updateOrderPaymentFailed,
-} from "~/firebase/orders";
-import {
-  recordBkashPaymentSuccess,
-  recordBkashPaymentFailed,
-  normalizePaymentDate,
-} from "~/firebase/payments";
+import { getAdminDb, isAdminSdkConfigured } from "~/services/firebaseAdmin.server";
+import { restoreOrderStockServer } from "~/services/checkout.server";
+import { notifyOrderConfirmed } from "~/services/notifications.server";
+import { sendMetaCapiPurchase } from "~/services/metaCapi.server";
+import { createOrderReceiptToken } from "~/services/orderAccess.server";
+import { normalizePaymentDate } from "~/firebase/payments";
+
+async function resolveOrderServer(orderIdParam: string, paymentID: string) {
+  const db = getAdminDb();
+  if (orderIdParam) {
+    const snap = await db.collection("orders").doc(orderIdParam).get();
+    if (snap.exists) {
+      return { id: snap.id, data: snap.data() || {} };
+    }
+  }
+  if (paymentID) {
+    const qSnap = await db
+      .collection("orders")
+      .where("bkashPaymentId", "==", paymentID)
+      .limit(1)
+      .get();
+    if (!qSnap.empty) {
+      return { id: qSnap.docs[0].id, data: qSnap.docs[0].data() || {} };
+    }
+  }
+  return null;
+}
 
 async function handleBkashCallback(request: Request) {
   const url = new URL(request.url);
-  const paymentID = url.searchParams.get("paymentID") || "";
-  const status = (url.searchParams.get("status") || "").toLowerCase();
-  const orderIdParam = url.searchParams.get("orderId") || "";
+  const paymentID = (url.searchParams.get("paymentID") || "").trim();
+  const status = (url.searchParams.get("status") || "").toLowerCase().trim();
+  const orderIdParam = (url.searchParams.get("orderId") || "").trim();
 
-  // 1. Resolve order
-  let order = orderIdParam ? await getOrderById(orderIdParam) : null;
-  if (!order && paymentID) {
-    order = await findOrderByPaymentId(paymentID);
+  if (!isAdminSdkConfigured()) {
+    return redirect(
+      `/checkout?paymentStatus=failed&orderId=${encodeURIComponent(orderIdParam)}&reason=${encodeURIComponent("Server payment verifier is not configured.")}`
+    );
   }
 
-  const resolvedOrderId = order?.id || orderIdParam;
+  const db = getAdminDb();
+  const resolved = await resolveOrderServer(orderIdParam, paymentID);
+  const resolvedOrderId = resolved?.id || orderIdParam;
+  const order = resolved?.data || null;
 
-  // 2. Handle Cancelled or Failed status
-  if (status === "cancel" || status === "cancelled") {
-    const cancelMsg = "Customer cancelled the bKash payment window before completing.";
+  // Idempotency guard: if already verified paid, redirect directly to receipt without double-executing
+  if (order && order.paymentStatus === "paid" && order.paymentDetails?.trxID) {
+    const rt = createOrderReceiptToken(resolvedOrderId);
+    return redirect(
+      `/checkout?orderId=${encodeURIComponent(resolvedOrderId)}&paymentStatus=success&trxID=${encodeURIComponent(order.paymentDetails.trxID)}&rt=${encodeURIComponent(rt)}`
+    );
+  }
+
+  const markFailedAndRestore = async (reason: string, cancelled: boolean) => {
+    const nowIso = new Date().toISOString();
     if (resolvedOrderId) {
-      await updateOrderPaymentFailed(resolvedOrderId, cancelMsg);
+      await Promise.allSettled([
+        db.collection("orders").doc(resolvedOrderId).update({
+          paymentStatus: "pending",
+          orderStatus: cancelled ? "cancelled" : "placed",
+          paymentError: reason,
+          updatedAt: FieldValue.serverTimestamp(),
+        }),
+        db.collection("payments").doc(`pay_${resolvedOrderId}`).set(
+          {
+            paymentId: paymentID || undefined,
+            status: cancelled ? "cancelled" : "failed",
+            failureReason: reason,
+            updatedAt: nowIso,
+          },
+          { merge: true }
+        ),
+        restoreOrderStockServer(resolvedOrderId, reason),
+      ]);
     }
-    if (order) {
-      await recordBkashPaymentFailed(order, paymentID, cancelMsg, true);
-    }
-    return redirect(`/checkout?paymentStatus=cancelled&orderId=${encodeURIComponent(resolvedOrderId)}`);
+  };
+
+  // 1. Handle Cancelled / Failed callbacks + restore reserved stock atomically
+  if (status === "cancel" || status === "cancelled") {
+    await markFailedAndRestore("Customer cancelled the bKash payment window.", true);
+    return redirect(
+      `/checkout?paymentStatus=cancelled&orderId=${encodeURIComponent(resolvedOrderId)}`
+    );
   }
 
   if (status === "failure" || status === "failed") {
-    const failMsg = "bKash transaction declined or failed (e.g. insufficient funds or incorrect OTP/PIN).";
-    if (resolvedOrderId) {
-      await updateOrderPaymentFailed(resolvedOrderId, failMsg);
-    }
-    if (order) {
-      await recordBkashPaymentFailed(order, paymentID, failMsg, false);
-    }
-    return redirect(`/checkout?paymentStatus=failed&orderId=${encodeURIComponent(resolvedOrderId)}`);
+    await markFailedAndRestore("bKash transaction declined or failed.", false);
+    return redirect(
+      `/checkout?paymentStatus=failed&orderId=${encodeURIComponent(resolvedOrderId)}`
+    );
   }
 
-  // 3. Handle Success status: Execute Payment
+  // 2. Execute verified bKash payment server-side
   if (status === "success" && paymentID) {
     try {
-      const settings = await fetchPaymentSettings();
-      const bkashConfig = settings.bkash;
-
+      const { bkash: bkashConfig } = await getServerPaymentConfig();
       const executeRes = await executeBkashPayment({
         config: bkashConfig,
         paymentId: paymentID,
       });
 
-      if (executeRes.statusCode === "0000" && executeRes.trxID) {
-        const paymentDetailsPayload = {
-          gateway: "bkash" as const,
-          paymentId: executeRes.paymentID || paymentID,
-          trxID: executeRes.trxID,
-          transactionStatus: executeRes.transactionStatus || "Completed",
-          amount: executeRes.amount ? parseFloat(executeRes.amount) : undefined,
-          currency: executeRes.currency || "BDT",
-          customerMsisdn: executeRes.customerMsisdn,
-          paymentExecuteTime: normalizePaymentDate(executeRes.paymentExecuteTime),
-          merchantInvoiceNumber: executeRes.merchantInvoiceNumber || order?.orderNumber,
-          isSandbox: bkashConfig.isSandbox,
-        };
-
-        if (resolvedOrderId) {
-          const updatedOrder = await updateOrderPaymentSuccess(resolvedOrderId, paymentDetailsPayload);
-          if (updatedOrder) {
-            await recordBkashPaymentSuccess(updatedOrder, paymentDetailsPayload);
-          } else if (order) {
-            await recordBkashPaymentSuccess(order, paymentDetailsPayload);
-          }
-        }
-
-        return redirect(
-          `/checkout?orderId=${encodeURIComponent(resolvedOrderId)}&paymentStatus=success&trxID=${encodeURIComponent(executeRes.trxID)}`
-        );
-      } else {
+      if (executeRes.statusCode !== "0000" || !executeRes.trxID) {
         const errorMsg = executeRes.statusMessage || "bKash transaction was not completed.";
-        if (resolvedOrderId) {
-          await updateOrderPaymentFailed(resolvedOrderId, errorMsg);
-        }
-        if (order) {
-          await recordBkashPaymentFailed(order, paymentID, errorMsg, false);
-        }
+        await markFailedAndRestore(errorMsg, false);
         return redirect(
           `/checkout?paymentStatus=failed&orderId=${encodeURIComponent(resolvedOrderId)}&reason=${encodeURIComponent(errorMsg)}`
         );
       }
+
+      // CRITICAL INTEGRITY CHECK: Confirm paid amount matches authoritative server order total
+      const executedAmount = executeRes.amount ? parseFloat(executeRes.amount) : NaN;
+      const expectedAmount = order ? Number(order.totalAmount) : NaN;
+      if (
+        Number.isFinite(expectedAmount) &&
+        Number.isFinite(executedAmount) &&
+        Math.abs(executedAmount - expectedAmount) > 0.5
+      ) {
+        const mismatchMsg = `Payment amount mismatch (paid ৳${executedAmount}, expected ৳${expectedAmount}). Flagged for manual verification.`;
+        console.error("[bKash Callback] AMOUNT MISMATCH:", {
+          orderId: resolvedOrderId,
+          paymentID,
+          trxID: executeRes.trxID,
+          executedAmount,
+          expectedAmount,
+        });
+        await db.collection("orders").doc(resolvedOrderId).update({
+          paymentError: mismatchMsg,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        return redirect(
+          `/checkout?paymentStatus=failed&orderId=${encodeURIComponent(resolvedOrderId)}&reason=${encodeURIComponent(mismatchMsg)}`
+        );
+      }
+
+      const paymentDetails = {
+        gateway: "bkash" as const,
+        paymentId: executeRes.paymentID || paymentID,
+        trxID: executeRes.trxID,
+        transactionStatus: executeRes.transactionStatus || "Completed",
+        amount: Number.isFinite(executedAmount) ? executedAmount : expectedAmount,
+        currency: executeRes.currency || "BDT",
+        customerMsisdn: executeRes.customerMsisdn || "",
+        paymentExecuteTime: normalizePaymentDate(executeRes.paymentExecuteTime),
+        merchantInvoiceNumber: executeRes.merchantInvoiceNumber || order?.orderNumber || resolvedOrderId,
+        isSandbox: bkashConfig.isSandbox,
+      };
+
+      const nowIso = new Date().toISOString();
+      if (resolvedOrderId) {
+        await Promise.all([
+          db.collection("orders").doc(resolvedOrderId).update({
+            paymentStatus: "paid",
+            orderStatus: "confirmed",
+            paymentDetails,
+            paymentError: FieldValue.delete(),
+            updatedAt: FieldValue.serverTimestamp(),
+          }),
+          db.collection("payments").doc(`pay_${resolvedOrderId}`).set(
+            {
+              id: `pay_${resolvedOrderId}`,
+              orderId: resolvedOrderId,
+              orderNumber: order?.orderNumber || resolvedOrderId,
+              gateway: "bkash",
+              paymentId: paymentDetails.paymentId,
+              trxID: paymentDetails.trxID,
+              amount: paymentDetails.amount,
+              currency: "BDT",
+              customerMsisdn: paymentDetails.customerMsisdn,
+              status: "completed",
+              isSandbox: bkashConfig.isSandbox,
+              paidAt: paymentDetails.paymentExecuteTime,
+              updatedAt: nowIso,
+            },
+            { merge: true }
+          ),
+        ]);
+      }
+
+      // Send confirmed SMS / Email / Admin Telegram notification & Meta CAPI Purchase non-blockingly
+      if (order) {
+        notifyOrderConfirmed({
+          orderNumber: String(order.orderNumber || resolvedOrderId),
+          customerName: String(order.customerName || "Customer"),
+          customerPhone: String(order.customerPhone || ""),
+          customerEmail: String(order.customerEmail || ""),
+          totalAmount: Number(order.totalAmount || paymentDetails.amount || 0),
+          paymentMethod: "bkash",
+          paymentStatus: "paid",
+          district: order.shippingAddress?.district,
+        }).catch(() => {});
+
+        sendMetaCapiPurchase({
+          orderNumber: String(order.orderNumber || resolvedOrderId),
+          totalAmount: Number(order.totalAmount || paymentDetails.amount || 0),
+          customerEmail: String(order.customerEmail || ""),
+          customerPhone: String(order.customerPhone || ""),
+          city: order.shippingAddress?.district,
+          items: Array.isArray(order.items)
+            ? order.items.map((it: any) => ({
+                id: String(it.productId || it.id || ""),
+                quantity: Number(it.quantity || 1),
+                price: Number(it.price || 0),
+              }))
+            : [],
+        }).catch(() => {});
+      }
+
+      const rt = createOrderReceiptToken(resolvedOrderId);
+      return redirect(
+        `/checkout?orderId=${encodeURIComponent(resolvedOrderId)}&paymentStatus=success&trxID=${encodeURIComponent(executeRes.trxID)}&rt=${encodeURIComponent(rt)}`
+      );
     } catch (err: any) {
       console.error("Error executing bKash payment callback:", err);
-      const errMsg = err?.message || "Execution exception occurred.";
-      if (resolvedOrderId) {
-        await updateOrderPaymentFailed(resolvedOrderId, errMsg);
-      }
-      if (order) {
-        await recordBkashPaymentFailed(order, paymentID, errMsg, false);
-      }
+      const errMsg = err?.message || "Payment execution exception occurred.";
+      await markFailedAndRestore(errMsg, false);
       return redirect(
         `/checkout?paymentStatus=failed&orderId=${encodeURIComponent(resolvedOrderId)}&reason=${encodeURIComponent(errMsg)}`
       );
     }
   }
 
-  // Fallback if status unrecognized
-  return redirect(`/checkout?paymentStatus=unknown&orderId=${encodeURIComponent(resolvedOrderId)}`);
+  return redirect(
+    `/checkout?paymentStatus=unknown&orderId=${encodeURIComponent(resolvedOrderId)}`
+  );
 }
 
 export async function loader({ request }: LoaderFunctionArgs) {
@@ -125,4 +235,3 @@ export async function loader({ request }: LoaderFunctionArgs) {
 export async function action({ request }: ActionFunctionArgs) {
   return handleBkashCallback(request);
 }
-

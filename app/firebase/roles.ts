@@ -15,25 +15,54 @@ export type AppRole = AppStaffRole | "customer";
 
 export type AdminTab =
   | "overview"
-  | "products"
-  | "categories"
-  | "inventory"
   | "orders"
-  | "returns"
-  | "reviews"
-  | "blogs"
-  | "shipping"
-  | "payments"
+  | "catalog"
   | "customers"
-  | "staff"
-  | "about"
-  | "team"
-  | "coupons"
-  | "banners"
-  | "messages"
-  | "newsletters"
-  | "legal"
+  | "marketing"
+  | "reviews"
+  | "finance"
   | "settings";
+
+/**
+ * Maps legacy 20-tab URL query parameters cleanly onto the consolidated 8-tab structure.
+ */
+export const normalizeAdminTab = (raw?: string | null): AdminTab => {
+  switch ((raw || "").toLowerCase().trim()) {
+    case "overview":
+      return "overview";
+    case "orders":
+    case "returns":
+      return "orders";
+    case "catalog":
+    case "products":
+    case "categories":
+    case "inventory":
+      return "catalog";
+    case "customers":
+      return "customers";
+    case "marketing":
+    case "coupons":
+    case "banners":
+      return "marketing";
+    case "reviews":
+    case "messages":
+      return "reviews";
+    case "finance":
+    case "shipping":
+    case "payments":
+      return "finance";
+    case "settings":
+    case "staff":
+    case "about":
+    case "team":
+    case "blogs":
+    case "newsletters":
+    case "legal":
+      return "settings";
+    default:
+      return "overview";
+  }
+};
 
 /**
  * Normalizes any role string into one of the canonical AppRole values.
@@ -48,65 +77,15 @@ export const normalizeRole = (role?: string | null): AppRole => {
 };
 
 /**
- * Infers an appropriate AppRole based on the user's email address and explicit role.
- * - If explicitRole is already a recognized staff role (admin, manager, salesman), it is returned.
- * - If explicitRole is missing or "customer", it checks whether the email is designated for staff:
- *   - Any email starting with "admin", "superadmin" or matching owner tanvir -> "admin"
- *   - Any email starting with "manager" or "ops" -> "manager"
- *   - Any email starting with "sales" or "salesman" -> "salesman"
+ * Resolves a user's canonical AppRole strictly from a verified explicit role claim/field.
+ * SECURITY: Never infers or elevates admin/staff privileges from email address strings.
+ * Grant staff roles exclusively via Firebase Auth Custom Claims (`scripts/set-admin-claim.mjs`
+ * or the authenticated `/api/admin/staff` endpoint).
  */
 export const inferRoleFromEmail = (
-  email?: string | null,
+  _email?: string | null,
   explicitRole?: string | null
 ): AppRole => {
-  if (explicitRole) {
-    const norm = normalizeRole(explicitRole);
-    if (norm !== "customer") return norm;
-  }
-
-  if (!email || typeof email !== "string") {
-    return normalizeRole(explicitRole);
-  }
-
-  const lower = email.toLowerCase().trim();
-  const [localPart] = lower.split("@");
-
-  // Admin keywords
-  if (
-    localPart === "admin" ||
-    localPart.startsWith("admin.") ||
-    localPart.startsWith("admin_") ||
-    localPart.startsWith("admin-") ||
-    localPart === "superadmin" ||
-    localPart === "owner" ||
-    lower.includes("tanvirulhasanedesh@gmail.com") ||
-    localPart.includes("tanvir")
-  ) {
-    return "admin";
-  }
-
-  // Manager keywords
-  if (
-    localPart === "manager" ||
-    localPart.startsWith("manager.") ||
-    localPart.startsWith("manager_") ||
-    localPart.startsWith("manager-") ||
-    localPart === "operations" ||
-    localPart === "ops"
-  ) {
-    return "manager";
-  }
-
-  // Salesman keywords
-  if (
-    localPart === "salesman" ||
-    localPart === "sales" ||
-    localPart.startsWith("sales.") ||
-    localPart.startsWith("salesman.")
-  ) {
-    return "salesman";
-  }
-
   return normalizeRole(explicitRole);
 };
 
@@ -334,59 +313,26 @@ export const getRoleAllowedTabs = (role?: string | null): AdminTab[] => {
     case "admin":
       return [
         "overview",
-        "products",
-        "categories",
-        "inventory",
         "orders",
-        "returns",
-        "reviews",
-        "blogs",
-        "shipping",
-        "payments",
+        "catalog",
         "customers",
-        "staff",
-        "about",
-        "team",
-        "coupons",
-        "banners",
-        "messages",
-        "newsletters",
-        "legal",
+        "marketing",
+        "reviews",
+        "finance",
         "settings",
       ];
     case "manager":
       return [
         "overview",
-        "products",
-        "categories",
-        "inventory",
         "orders",
-        "returns",
-        "reviews",
-        "blogs",
-        "shipping",
-        "payments",
+        "catalog",
         "customers",
-        "staff",
-        "about",
-        "team",
-        "coupons",
-        "banners",
-        "messages",
-        "newsletters",
+        "marketing",
+        "reviews",
+        "finance",
       ];
     case "salesman":
-      return [
-        "overview",
-        "orders",
-        "returns",
-        "reviews",
-        "inventory",
-        "products",
-        "messages",
-        "customers",
-        "staff",
-      ];
+      return ["overview", "orders", "catalog", "customers", "reviews"];
     default:
       return [];
   }

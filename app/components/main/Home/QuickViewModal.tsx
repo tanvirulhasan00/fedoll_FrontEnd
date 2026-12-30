@@ -135,6 +135,7 @@ export default function QuickViewModal() {
     dispatch(
       addToCart({
         id: quickViewProduct.id,
+        productId: quickViewProduct.id,
         name: quickViewProduct.name,
         price: displayPrice,
         image: chosenImage,

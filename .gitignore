@@ -18,12 +18,14 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-# Environment Variables
+# Environment Variables & Secrets
 .env
 .env.*
 !.env.example
 !.env.template
 *.local
+.firebase-service-account.json
+*service-account*.json
 
 # Editor directories and files
 .vscode/*

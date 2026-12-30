@@ -24,6 +24,7 @@ import {
   isProductInCategory,
 } from "~/firebase";
 import { Spinner } from "~/components/ui/spinner";
+import AdminPagination from "./AdminPagination";
 import { useAppDispatch } from "~/redux/hooks/hook";
 import { removeProductsByIds } from "~/redux/features/productSlice";
 import { removeHomeProductsByIds, removeWishlistIds } from "~/redux/features/homeSlice";
@@ -51,6 +52,12 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [itemsToDelete, setItemsToDelete] = useState<ProductItem[]>([]);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, selectedCategory]);
 
   useEffect(() => {
     setLocalProducts(products || []);
@@ -184,7 +191,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
 
         <div className="flex items-center gap-2">
           <Link
-            to="/admin?tab=inventory"
+            to="/admin?tab=catalog&sub=inventory"
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-stone-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-stone-50 dark:hover:bg-neutral-700 text-gray-700 dark:text-neutral-200 font-bold text-xs shadow-xs transition"
           >
             <ArchiveBoxIcon className="size-4 text-orange-600" />
@@ -321,7 +328,9 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredProducts.map((p) => {
+                filteredProducts
+                  .slice((page - 1) * pageSize, page * pageSize)
+                  .map((p) => {
                   const isSelected = selectedIds.includes(p.id);
                   return (
                     <tr
@@ -478,7 +487,7 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
                             <EyeIcon className="size-4" />
                           </Link>
                           <Link
-                            to="/admin?tab=inventory"
+                            to="/admin?tab=catalog&sub=inventory"
                             className="p-1.5 rounded-lg border border-gray-200 dark:border-neutral-700 text-gray-600 dark:text-neutral-300 hover:text-orange-600 dark:hover:text-orange-400 hover:bg-stone-50 dark:hover:bg-neutral-800 transition cursor-pointer"
                             title="Manage Stock & Restock Ledger"
                           >
@@ -512,6 +521,15 @@ export const AdminProductsTab: React.FC<AdminProductsTabProps> = ({
             </tbody>
           </table>
         </div>
+      <div className="px-4 pb-4">
+        <AdminPagination
+          page={page}
+          pageSize={pageSize}
+          totalItems={filteredProducts.length}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
+      </div>
       </div>
 
       {/* Delete Product Confirmation Modal */}

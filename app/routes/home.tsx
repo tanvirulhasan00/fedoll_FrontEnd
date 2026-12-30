@@ -8,112 +8,74 @@ import FeaturedCategories from "~/components/main/Home/FeaturedCategories";
 import ProductShowcase from "~/components/main/Home/ProductShowcase";
 import SpotlightSection from "~/components/main/Home/SpotlightSection";
 import TestimonialsSection from "~/components/main/Home/TestimonialsSection";
-import JournalPreviewSection from "~/components/main/Home/JournalPreviewSection";
-import CommunityGallery from "~/components/main/Home/CommunityGallery";
-import { useAppDispatch } from "~/redux/hooks/hook";
+import { useAppDispatch, useAppSelector } from "~/redux/hooks/hook";
 import {
   fetchHomeData,
-  setSpotlightBanners,
   setHomeProducts,
-  setPublishedReviews,
   pruneWishlistWithLiveProductIds,
 } from "~/redux/features/homeSlice";
-import { fetchBlogs, setBlogs } from "~/redux/features/blogSlice";
 import {
   fetchProducts,
   fetchProductCategories,
-  setProductCategories,
   setProducts,
+  setProductCategories,
 } from "~/redux/features/productSlice";
-import {
-  subscribeToCategoriesFromFirestore,
-  subscribeToSpotlightBannersFromFirestore,
-  subscribeToProductsFromFirestore,
-  subscribeToBlogsFromFirestore,
-  subscribeToPublishedReviews,
-} from "~/firebase";
+import type { ProductCategoryItem, ProductItem } from "~/firebase";
 
-const Home = () => {
+interface HomeProps {
+  initialProducts?: ProductItem[];
+  initialCategories?: ProductCategoryItem[];
+}
+
+const Home: React.FC<HomeProps> = ({
+  initialProducts = [],
+  initialCategories = [],
+}) => {
   const dispatch = useAppDispatch();
+  const products = useAppSelector((state) => state.products.items);
+
+  // Hydrate Redux store immediately from SSR loader data to prevent empty loading flash
+  useEffect(() => {
+    if (initialProducts.length > 0) {
+      dispatch(setProducts(initialProducts));
+      dispatch(setHomeProducts(initialProducts));
+    }
+    if (initialCategories.length > 0) {
+      dispatch(setProductCategories(initialCategories));
+    }
+  }, [initialProducts, initialCategories, dispatch]);
 
   useEffect(() => {
-    // Fetch all dynamic data from Firebase Firestore
+    // Load dynamic storefront banners/testimonials once per visit (zero continuous Firestore listeners)
     dispatch(fetchHomeData());
-    dispatch(fetchBlogs());
-    dispatch(fetchProducts());
-    dispatch(fetchProductCategories());
+    if (initialProducts.length === 0) {
+      dispatch(fetchProducts());
+    }
+    if (initialCategories.length === 0) {
+      dispatch(fetchProductCategories());
+    }
+  }, [dispatch, initialProducts.length, initialCategories.length]);
 
-    // Subscribe to realtime category updates
-    const unsubscribeCategories = subscribeToCategoriesFromFirestore((liveCats) => {
-      dispatch(setProductCategories(liveCats));
-    });
-
-    // Subscribe to realtime campaign spotlight banners
-    const unsubscribeSpotlight = subscribeToSpotlightBannersFromFirestore((liveBanners) => {
-      dispatch(setSpotlightBanners(liveBanners));
-    });
-
-    // Subscribe to realtime product catalog updates
-    const unsubscribeProducts = subscribeToProductsFromFirestore((liveProducts) => {
-      const list = liveProducts || [];
-      dispatch(setProducts(list));
-      dispatch(setHomeProducts(list));
-      dispatch(pruneWishlistWithLiveProductIds(list.map((p) => p.id)));
-    });
-
-    // Subscribe to realtime style journal articles
-    const unsubscribeBlogs = subscribeToBlogsFromFirestore((liveBlogs) => {
-      dispatch(setBlogs(liveBlogs || []));
-    });
-
-    // Subscribe to realtime published customer reviews
-    const unsubscribeReviews = subscribeToPublishedReviews((liveReviews) => {
-      dispatch(setPublishedReviews(liveReviews || []));
-    });
-
-    return () => {
-      unsubscribeCategories();
-      unsubscribeSpotlight();
-      unsubscribeProducts();
-      unsubscribeBlogs();
-      unsubscribeReviews();
-    };
-  }, [dispatch]);
+  useEffect(() => {
+    if (products.length > 0) {
+      dispatch(pruneWishlistWithLiveProductIds(products.map((p) => p.id)));
+    }
+  }, [products, dispatch]);
 
   return (
     <div className="min-h-screen bg-white dark:bg-neutral-950 text-gray-900 dark:text-neutral-100 flex flex-col font-sans selection:bg-orange-500 selection:text-white transition-colors duration-200">
-      {/* Navigation Layer */}
       <Topbar />
       <Header />
 
-      {/* Main Home Page Body */}
       <main className="flex-1">
-        {/* Dynamic Hero Slider from Firebase */}
         <HeroSlider />
-
-        {/* Value Propositions Trust Strip from Firebase */}
         <ValuePropsStrip />
-
-        {/* Featured Categories Showcase from Firebase */}
         <FeaturedCategories />
-
-        {/* Interactive Product Showcase & Quick View from Firebase */}
         <ProductShowcase />
-
-        {/* Campaign Spotlight Banner with Promo Code from Firebase */}
         <SpotlightSection />
-
-        {/* Customer Testimonials & Reviews from Firebase */}
         <TestimonialsSection />
-
-        {/* Latest Journal Stories Preview from Firebase blogs */}
-        <JournalPreviewSection />
-
-        {/* Community #SilkenDriftStyle UGC Gallery */}
-        <CommunityGallery />
       </main>
 
-      {/* Footer */}
       <Footer />
     </div>
   );

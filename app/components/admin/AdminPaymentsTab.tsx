@@ -26,6 +26,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { Dialog, DialogPanel, DialogTitle, Transition, TransitionChild } from "@headlessui/react";
 import { toast } from "sonner";
+import { getAuthHeaders } from "~/lib/authHeaders";
 import {
   fetchPaymentSettings,
   savePaymentSettings,
@@ -205,9 +206,10 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({ orders = [],
     setTestResult({ status: "idle", message: "" });
 
     try {
+      const headers = await getAuthHeaders();
       const res = await fetch("/api/bkash/test-connection", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ config: bkash }),
       });
 
@@ -1052,7 +1054,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({ orders = [],
                       required
                       value={bkash.appKey}
                       onChange={(e) => handleBkashChange("appKey", e.target.value.trim())}
-                      placeholder="e.g. 4f6o0cjiki2rfm34kfdadl1eqq"
+                      placeholder="Enter bKash App Key (saved server-side only)"
                       className="w-full px-3.5 py-2.5 text-xs font-mono rounded-xl border border-stone-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-orange-500"
                     />
                     {bkash.appKey && (
@@ -1103,7 +1105,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({ orders = [],
                     required
                     value={bkash.username}
                     onChange={(e) => handleBkashChange("username", e.target.value.trim())}
-                    placeholder="e.g. sandboxTokenizedUser02"
+                    placeholder="Enter bKash API Username"
                     className="w-full px-3.5 py-2.5 text-xs font-mono rounded-xl border border-stone-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-orange-500"
                   />
                 </div>

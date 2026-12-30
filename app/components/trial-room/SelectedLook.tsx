@@ -64,6 +64,7 @@ export const SelectedLook: React.FC = () => {
       dispatch(
         addToCart({
           id: `${item.product.id}-${item.selectedColor || "std"}-${item.selectedSize || "std"}`,
+          productId: item.product.id,
           name: item.product.name,
           price: item.product.price,
           image: item.image,

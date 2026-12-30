@@ -111,10 +111,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       const name = res.user.displayName || res.user.email?.split("@")[0] || "User";
 
       if (res.user) {
-        const verifiedRole =
-          res.profile?.role && isStaffRole(res.profile.role)
-            ? normalizeRole(res.profile.role)
-            : inferRoleFromEmail(res.user.email, res.profile?.role);
+        const verifiedRole = normalizeRole(res.profile?.role);
 
         dispatch(
           setUser({
@@ -164,10 +161,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       const name = res.user.displayName || res.user.email?.split("@")[0] || "User";
 
       if (res.user) {
-        const verifiedRole =
-          res.profile?.role && isStaffRole(res.profile.role)
-            ? normalizeRole(res.profile.role)
-            : inferRoleFromEmail(email, res.profile?.role);
+        const verifiedRole = normalizeRole(res.profile?.role);
 
         dispatch(
           setUser({

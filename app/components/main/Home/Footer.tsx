@@ -71,7 +71,7 @@ const SUPPORT_LINKS = [
   { name: "Shipping & Delivery Info", href: "/contact-us" },
   { name: "Returns & Exchanges", href: "/returns-and-exchanges" },
   { name: "Size Guide & Fit Advice", href: "/size-guide" },
-  { name: "Help & FAQs", href: "/contact-us" },
+  { name: "User Manual & Help Guide", href: "/user-guide" },
 ];
 
 const SOCIAL_LINKS = [

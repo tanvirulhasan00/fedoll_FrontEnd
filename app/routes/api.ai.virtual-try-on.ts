@@ -3,6 +3,7 @@ import {
   generateVirtualTryOnServer,
   type VirtualTryOnItemInput,
 } from "~/services/geminiTryOn.server";
+import { enforceRateLimit } from "~/services/firebaseAdmin.server";
 
 export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST") {
@@ -13,6 +14,7 @@ export async function action({ request }: ActionFunctionArgs) {
   }
 
   try {
+    enforceRateLimit(request, "ai-virtual-try-on", 10, 300_000);
     const body = await request.json();
     const avatarType = body?.avatarType || "male";
     const customUserPhotoDataUrl = body?.customUserPhotoDataUrl;
@@ -52,6 +54,7 @@ export async function action({ request }: ActionFunctionArgs) {
       dressedItemsCount: result.dressedItemsCount,
     });
   } catch (error: unknown) {
+    if (error instanceof Response) return error;
     const err = error as Error;
     const rawMsg = err?.message || "";
     const billingRequired = rawMsg.includes("GEMINI_IMAGE_BILLING_REQUIRED");

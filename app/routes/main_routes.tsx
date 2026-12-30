@@ -1,23 +1,65 @@
 import React from "react";
 import type { Route } from "./+types/main_routes";
-
+import { loadCatalogForSsr } from "~/services/catalog.server";
 import Home from "./home";
+
+export async function loader() {
+  const { products, categories } = await loadCatalogForSsr(60);
+  return {
+    initialProducts: products,
+    initialCategories: categories,
+  };
+}
 
 export function meta({}: Route.MetaArgs) {
   return [
-    { title: "SilkenDrift" },
+    { title: "SilkenDrift Bangladesh | Contemporary Apparel, Footwear & Virtual Trial Room" },
     {
       name: "description",
-      content: "SilkenDrift - Premium E-Commerce Platform",
+      content:
+        "Shop handcrafted export-quality hoodies, shirts, selvedge denim, trousers, and footwear at SilkenDrift Bangladesh. Nationwide Cash on Delivery, bKash Checkout, and 7-day size exchange.",
     },
+    { property: "og:type", content: "website" },
+    { property: "og:site_name", content: "SilkenDrift" },
+    {
+      property: "og:title",
+      content: "SilkenDrift Bangladesh | Contemporary Apparel & Express Delivery",
+    },
+    {
+      property: "og:description",
+      content:
+        "Premium contemporary menswear, womenswear, and essentials delivered across all 64 districts of Bangladesh.",
+    },
+    { name: "twitter:card", content: "summary_large_image" },
   ];
 }
 
-const MainRoutes = () => {
+const ORGANIZATION_LD_JSON = {
+  "@context": "https://schema.org",
+  "@type": "ClothingStore",
+  name: "SilkenDrift Bangladesh",
+  url: "https://silkendrift.com",
+  logo: "https://silkendrift.com/silken-drift-logo.png",
+  address: {
+    "@type": "PostalAddress",
+    addressLocality: "Dhaka",
+    addressCountry: "BD",
+  },
+  priceRange: "৳৳",
+};
+
+const MainRoutes = ({ loaderData }: Route.ComponentProps) => {
   return (
-    <div>
-      <Home />
-    </div>
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(ORGANIZATION_LD_JSON) }}
+      />
+      <Home
+        initialProducts={loaderData?.initialProducts}
+        initialCategories={loaderData?.initialCategories}
+      />
+    </>
   );
 };
 

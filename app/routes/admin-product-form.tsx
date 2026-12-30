@@ -35,6 +35,7 @@ import {
 import { StarIcon as StarSolidIcon } from "@heroicons/react/24/solid";
 import { toast } from "sonner";
 import { Spinner } from "~/components/ui/spinner";
+import { slugifyText } from "~/lib/slugs";
 import ThemeToggle from "~/components/main/Utilities/ThemeToggle";
 import { ProductFormSkeleton } from "~/components/main/Skeletons";
 import AdminAiOverlayModal from "~/components/admin/AdminAiOverlayModal";
@@ -90,6 +91,8 @@ export default function AdminProductFormPage() {
   const [formCategoryPath, setFormCategoryPath] = useState("");
   const [formPrice, setFormPrice] = useState(2500);
   const [formOriginalPrice, setFormOriginalPrice] = useState<number | undefined>(2900);
+  const [formCostPrice, setFormCostPrice] = useState<number | undefined>(undefined);
+  const [formSlug, setFormSlug] = useState<string>("");
   const [formBadge, setFormBadge] = useState<"New" | "Sale" | "Best Seller" | "Trending" | "Limited" | "">("New");
   const [formStockCount, setFormStockCount] = useState(40);
   const [formInStock, setFormInStock] = useState(true);
@@ -207,7 +210,7 @@ export default function AdminProductFormPage() {
             color: colorObj.name.trim(),
             colorHex: colorObj.hex || "#111827",
             size: sizeVal,
-            sku: `FED-${slugColor.slice(0, 3).toUpperCase()}-${sizeVal.toUpperCase()}`,
+            sku: `SD-${slugColor.slice(0, 3).toUpperCase()}-${sizeVal.toUpperCase()}`,
             price: Number(basePrice) || 2500,
             stockCount: 10,
             inStock: true,
@@ -268,6 +271,8 @@ export default function AdminProductFormPage() {
             }
             setFormPrice(foundProduct.price);
             setFormOriginalPrice(foundProduct.originalPrice);
+            setFormCostPrice(foundProduct.costPrice);
+            setFormSlug(foundProduct.slug || "");
             setFormBadge(foundProduct.badge || "");
             setFormStockCount(foundProduct.stockCount || 30);
             setFormInStock(foundProduct.inStock);
@@ -714,12 +719,14 @@ export default function AdminProductFormPage() {
 
     const savedProduct: ProductItem = {
       id: productId,
+      slug: (formSlug.trim() ? slugifyText(formSlug) : slugifyText(formName)) || productId,
       name: formName.trim(),
       categoryId: matchedCategory ? matchedCategory.id : formCategoryId || undefined,
       category: matchedCategory ? matchedCategory.name : formCategory,
       categoryPath:
         matchedHierarchy?.fullPath || formCategoryPath || matchedCategory?.name || formCategory,
       price: Number(formPrice),
+      costPrice: formCostPrice && formCostPrice > 0 ? Number(formCostPrice) : undefined,
       originalPrice: formOriginalPrice ? Number(formOriginalPrice) : undefined,
       badge: (formBadge as any) || undefined,
       stockCount: resolvedStock,
@@ -733,7 +740,7 @@ export default function AdminProductFormPage() {
       variants: finalVariants,
       rating: editingProduct?.rating || 4.8,
       reviewCount: editingProduct?.reviewCount || 14,
-      sku: editingProduct?.sku || `FED-${Math.floor(1000 + Math.random() * 9000)}`,
+      sku: editingProduct?.sku || `SD-${Math.floor(1000 + Math.random() * 9000)}`,
       tryOnEnabled: formTryOnEnabled,
       tryOnCategory: formTryOnCategory,
       tryOnCompatibleAvatars: formTryOnAvatars,
@@ -759,7 +766,7 @@ export default function AdminProductFormPage() {
           ? `Garment "${savedProduct.name}" updated successfully!`
           : `New garment "${savedProduct.name}" added to catalog!`
       );
-      navigate("/admin?tab=products");
+      navigate("/admin?tab=catalog");
     } catch (err: unknown) {
       const error = err as Error;
       toast.error(error.message || "Failed to save garment.");
@@ -813,8 +820,8 @@ export default function AdminProductFormPage() {
     <div className="min-h-screen bg-stone-100 dark:bg-neutral-950 text-gray-900 dark:text-neutral-100 flex flex-col font-sans transition-colors selection:bg-orange-500 selection:text-white">
       {/* Sidebar for navigation */}
       <AdminSidebar
-        currentTab="products"
-        onSelectTab={(tab) => navigate(`/admin?tab=${tab}`)}
+        currentTab="catalog"
+        onSelectTab={(tab, sub) => navigate(sub ? `/admin?tab=${tab}&sub=${sub}` : `/admin?tab=${tab}`)}
         user={user}
         onSignOut={() => navigate("/admin")}
         mobileMenuOpen={mobileMenuOpen}
@@ -837,7 +844,7 @@ export default function AdminProductFormPage() {
 
             {/* Back Button */}
             <Link
-              to="/admin?tab=products"
+              to="/admin?tab=catalog"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-neutral-700 hover:bg-stone-50 dark:hover:bg-neutral-800 text-xs font-bold text-gray-700 dark:text-neutral-200 transition"
               title="Return to Product Catalog"
             >
@@ -1901,6 +1908,46 @@ export default function AdminProductFormPage() {
                     </div>
                   </div>
 
+                  <div>
+                    <label className="block font-bold text-gray-800 dark:text-neutral-200 mb-1.5">
+                      Unit Cost / COGS (৳) <span className="text-gray-400 font-normal">(Private — for Net Profit)</span>
+                    </label>
+                    <div className="relative">
+                      <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400 font-bold">
+                        ৳
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={formCostPrice || ""}
+                        onChange={(e) =>
+                          setFormCostPrice(e.target.value ? Number(e.target.value) : undefined)
+                        }
+                        placeholder="Factory / fabric cost per unit"
+                        className="w-full pl-8 pr-3 py-2 bg-stone-50 dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700 rounded-xl text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-600"
+                      />
+                    </div>
+                    {formCostPrice && formCostPrice > 0 && formPrice > 0 && (
+                      <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1">
+                        Gross Profit: ৳{(formPrice - formCostPrice).toLocaleString()} (
+                        {Math.round(((formPrice - formCostPrice) / formPrice) * 100)}% margin)
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-gray-800 dark:text-neutral-200 mb-1.5">
+                      SEO URL Slug <span className="text-gray-400 font-normal">(Auto-generated if blank)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={formSlug}
+                      onChange={(e) => setFormSlug(e.target.value)}
+                      placeholder={slugifyText(formName) || "e.g. 14oz-selvedge-denim-jacket"}
+                      className="w-full px-3 py-2 bg-stone-50 dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700 rounded-xl text-gray-900 dark:text-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-orange-600"
+                    />
+                  </div>
+
                   {calculatedDiscount > 0 && (
                     <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between">
                       <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
@@ -2002,7 +2049,7 @@ export default function AdminProductFormPage() {
                 </button>
 
                 <Link
-                  to="/admin?tab=products"
+                  to="/admin?tab=catalog"
                   className="w-full py-2.5 px-4 rounded-xl border border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300 font-semibold text-xs text-center block hover:bg-stone-50 dark:hover:bg-neutral-800 transition"
                 >
                   Cancel / Return to Catalog

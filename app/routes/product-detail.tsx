@@ -15,6 +15,7 @@ import {
   removeProductsByIds,
 } from "~/redux/features/productSlice";
 import { addToCart } from "~/redux/features/cart/cartSlice";
+import { trackAddToCart, trackViewItem } from "~/lib/analytics";
 import {
   toggleWishlistAsync,
   removeWishlistIds,
@@ -59,30 +60,64 @@ import {
 import { Ruler } from "lucide-react";
 import { toast } from "sonner";
 import { ProductDetailSkeleton } from "~/components/main/Skeletons";
+import { loadProductForSsr } from "~/services/catalog.server";
+import { getProductCanonicalSegment } from "~/lib/slugs";
 
-export function meta({}: Route.MetaArgs) {
+export async function loader({ params, request }: Route.LoaderArgs) {
+  const ssrProduct = params.id ? await loadProductForSsr(params.id) : null;
+  const origin =
+    process.env.SITE_URL?.replace(/\/+$/, "") || new URL(request.url).origin;
+  const canonicalUrl = ssrProduct
+    ? `${origin}/products/${encodeURIComponent(getProductCanonicalSegment(ssrProduct))}`
+    : undefined;
+  return { ssrProduct, canonicalUrl };
+}
+
+export function meta({ loaderData }: Route.MetaArgs) {
+  const p = loaderData?.ssrProduct;
+  if (!p) {
+    return [
+      { title: "Product Details | SilkenDrift Bangladesh" },
+      {
+        name: "description",
+        content:
+          "Handcrafted export-quality apparel from SilkenDrift Bangladesh. Premium fabrics, modern fits, and 7-day size exchange.",
+      },
+    ];
+  }
+  const primaryImage = Array.isArray(p.images) && p.images[0] ? p.images[0] : "";
+  const desc = (p.description || "").slice(0, 160);
   return [
-    { title: "Product Details | SilkenDrift Bangladesh" },
-    {
-      name: "description",
-      content:
-        "Handcrafted export-quality apparel from SilkenDrift Bangladesh. Premium fabrics, comfortable modern fits, and 7-day size exchange.",
-    },
+    { title: `${p.name} — ৳${p.price.toLocaleString()} | SilkenDrift Bangladesh` },
+    { name: "description", content: desc },
+    ...(loaderData?.canonicalUrl
+      ? [{ tagName: "link", rel: "canonical", href: loaderData.canonicalUrl }]
+      : []),
+    { property: "og:type", content: "product" },
+    { property: "og:title", content: `${p.name} | SilkenDrift Bangladesh` },
+    { property: "og:description", content: desc },
+    ...(primaryImage ? [{ property: "og:image", content: primaryImage }] : []),
+    { property: "product:price:amount", content: String(p.price) },
+    { property: "product:price:currency", content: "BDT" },
+    { name: "twitter:card", content: "summary_large_image" },
   ];
 }
 
-export default function ProductDetailPage() {
+export default function ProductDetailPage({ loaderData }: Route.ComponentProps) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
 
   const {
-    currentProduct,
+    currentProduct: reduxCurrentProduct,
     loadingProduct,
     productError,
     items: allProducts,
     categories,
   } = useAppSelector((state) => state.products);
+
+  // Use SSR-loaded product immediately on first paint so SSR outputs full product HTML instead of a skeleton
+  const currentProduct = reduxCurrentProduct || loaderData?.ssrProduct || null;
 
   const { products: homeProducts } = useAppSelector((state) => state.home);
   const { user } = useAppSelector((state) => state.auth);
@@ -110,14 +145,15 @@ export default function ProductDetailPage() {
   const thumbnailsContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (id) {
-      dispatch(fetchProductById(id));
+    const resolvedId = loaderData?.ssrProduct?.id || id;
+    if (resolvedId) {
+      dispatch(fetchProductById(resolvedId));
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
     return () => {
       dispatch(clearCurrentProduct());
     };
-  }, [id, dispatch]);
+  }, [id, loaderData?.ssrProduct?.id, dispatch]);
 
   // If product was deleted or does not exist in Firestore, purge stale ID from caches & wishlist
   useEffect(() => {
@@ -160,6 +196,12 @@ export default function ProductDetailPage() {
       setSelectedColor(currentProduct.colors[0]?.name || "Standard");
       setSelectedImageIndex(0);
       setQuantity(1);
+      trackViewItem({
+        id: currentProduct.id,
+        name: currentProduct.name,
+        price: currentProduct.price,
+        category: currentProduct.category,
+      });
     }
   }, [currentProduct]);
 
@@ -401,6 +443,7 @@ export default function ProductDetailPage() {
     dispatch(
       addToCart({
         id: currentProduct.id,
+        productId: currentProduct.id,
         name: currentProduct.name,
         price: displayPrice,
         image: chosenImage,
@@ -411,6 +454,14 @@ export default function ProductDetailPage() {
         maxStock: availableStock,
       })
     );
+    trackAddToCart({
+      id: currentProduct.id,
+      name: currentProduct.name,
+      price: displayPrice,
+      quantity,
+      category: currentProduct.category,
+      variant: `${selectedColor} / ${selectedSize}`,
+    });
     toast.success(
       `Added ${quantity} × ${currentProduct.name} (${selectedColor} / ${selectedSize}) to your bag!`
     );
@@ -439,6 +490,7 @@ export default function ProductDetailPage() {
     dispatch(
       addToCart({
         id: currentProduct.id,
+        productId: currentProduct.id,
         name: currentProduct.name,
         price: displayPrice,
         image: chosenImage,
@@ -449,6 +501,14 @@ export default function ProductDetailPage() {
         maxStock: availableStock,
       })
     );
+    trackAddToCart({
+      id: currentProduct.id,
+      name: currentProduct.name,
+      price: displayPrice,
+      quantity,
+      category: currentProduct.category,
+      variant: `${selectedColor} / ${selectedSize}`,
+    });
     navigate("/checkout");
   };
 
@@ -1371,6 +1431,40 @@ export default function ProductDetailPage() {
 
       {/* Global Footer */}
       <Footer />
+
+      {/* Product Schema.org Structured Data for Google Rich Results */}
+      {(currentProduct || loaderData?.ssrProduct) && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "Product",
+              name: (currentProduct || loaderData?.ssrProduct)!.name,
+              image: (currentProduct || loaderData?.ssrProduct)!.images || [],
+              description: (currentProduct || loaderData?.ssrProduct)!.description,
+              sku: (currentProduct || loaderData?.ssrProduct)!.sku || (currentProduct || loaderData?.ssrProduct)!.id,
+              brand: {
+                "@type": "Brand",
+                name: "SilkenDrift",
+              },
+              offers: {
+                "@type": "Offer",
+                priceCurrency: "BDT",
+                price: (currentProduct || loaderData?.ssrProduct)!.price,
+                availability: (currentProduct || loaderData?.ssrProduct)!.inStock
+                  ? "https://schema.org/InStock"
+                  : "https://schema.org/OutOfStock",
+              },
+              aggregateRating: {
+                "@type": "AggregateRating",
+                ratingValue: (currentProduct || loaderData?.ssrProduct)!.rating || 4.8,
+                reviewCount: Math.max(1, (currentProduct || loaderData?.ssrProduct)!.reviewCount || 1),
+              },
+            }),
+          }}
+        />
+      )}
     </div>
   );
 }

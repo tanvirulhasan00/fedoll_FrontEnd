@@ -4,9 +4,7 @@ import BrandLogo from "~/components/ui/BrandLogo";
 import {
   ChartBarIcon,
   ShoppingBagIcon,
-  RectangleStackIcon,
   ClipboardDocumentListIcon,
-  TruckIcon,
   UsersIcon,
   TagIcon,
   Cog6ToothIcon,
@@ -14,22 +12,12 @@ import {
   ArrowTopRightOnSquareIcon,
   ShieldCheckIcon,
   ChatBubbleLeftRightIcon,
-  EnvelopeOpenIcon,
-  ScaleIcon,
-  ArrowPathRoundedSquareIcon,
-  BookOpenIcon,
-  ArchiveBoxIcon,
-  SparklesIcon,
-  StarIcon,
-  UserGroupIcon,
   CreditCardIcon,
-  BuildingLibraryIcon,
 } from "@heroicons/react/24/outline";
 import type { AuthUser } from "~/redux/features/auth/authSlice";
 import {
   getRoleAllowedTabs,
   getRoleConfig,
-  normalizeRole,
   type AdminTab,
 } from "~/firebase";
 
@@ -37,15 +25,14 @@ export type { AdminTab };
 
 interface AdminSidebarProps {
   currentTab: AdminTab;
-  onSelectTab: (tab: AdminTab) => void;
+  onSelectTab: (tab: AdminTab, subTab?: string) => void;
   user: AuthUser | null;
   onSignOut: () => void;
   mobileMenuOpen?: boolean;
   onCloseMobileMenu?: () => void;
   unreadMessagesCount?: number;
-  subscribersCount?: number;
   pendingReturnsCount?: number;
-  blogsCount?: number;
+  pendingOrdersCount?: number;
   lowStockCount?: number;
 }
 
@@ -57,91 +44,80 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   mobileMenuOpen,
   onCloseMobileMenu,
   unreadMessagesCount = 0,
-  subscribersCount = 0,
   pendingReturnsCount = 0,
-  blogsCount = 0,
+  pendingOrdersCount = 0,
   lowStockCount = 0,
 }) => {
-  const navItems: { id: AdminTab; label: string; icon: React.ElementType; badge?: string }[] = [
-    { id: "overview", label: "Dashboard Overview", icon: ChartBarIcon },
-    { id: "products", label: "Product Catalog", icon: ShoppingBagIcon },
-    { id: "categories", label: "Categories", icon: RectangleStackIcon },
+  const ordersBadge =
+    pendingReturnsCount > 0
+      ? `${pendingReturnsCount} Ret`
+      : pendingOrdersCount > 0
+      ? `${pendingOrdersCount}`
+      : undefined;
+
+  const navItems: {
+    id: AdminTab;
+    label: string;
+    subtitle: string;
+    icon: React.ElementType;
+    badge?: string;
+  }[] = [
     {
-      id: "inventory",
-      label: "Inventory & Stock",
-      icon: ArchiveBoxIcon,
-      badge: lowStockCount > 0 ? `${lowStockCount} Alert` : "Live",
+      id: "overview",
+      label: "Overview",
+      subtitle: "KPIs & Live Activity",
+      icon: ChartBarIcon,
     },
-    { id: "orders", label: "Orders & Shipments", icon: ClipboardDocumentListIcon },
     {
-      id: "returns",
-      label: "Returns & Exchanges",
-      icon: ArrowPathRoundedSquareIcon,
-      badge: pendingReturnsCount > 0 ? `${pendingReturnsCount} New` : undefined,
+      id: "orders",
+      label: "Orders & Returns",
+      subtitle: "Fulfillment & Couriers",
+      icon: ClipboardDocumentListIcon,
+      badge: ordersBadge,
+    },
+    {
+      id: "catalog",
+      label: "Catalog & Stock",
+      subtitle: "Products, Categories, Ledger",
+      icon: ShoppingBagIcon,
+      badge: lowStockCount > 0 ? `${lowStockCount} Low` : undefined,
+    },
+    {
+      id: "customers",
+      label: "Customers",
+      subtitle: "Shopper Directory",
+      icon: UsersIcon,
+    },
+    {
+      id: "marketing",
+      label: "Marketing",
+      subtitle: "Coupons & Banners",
+      icon: TagIcon,
     },
     {
       id: "reviews",
-      label: "Customer Reviews",
-      icon: StarIcon,
-    },
-    {
-      id: "blogs",
-      label: "Journal & Blogs",
-      icon: BookOpenIcon,
-      badge: blogsCount > 0 ? `${blogsCount}` : undefined,
-    },
-    { id: "shipping", label: "Shipping & Couriers", icon: TruckIcon, badge: "Logistics" },
-    { id: "payments", label: "Payment Gateways", icon: CreditCardIcon, badge: "bKash" },
-    { id: "customers", label: "Shoppers & Customers", icon: UsersIcon },
-    {
-      id: "staff",
-      label: normalizeRole(user?.role) === "salesman" ? "My Staff Account" : "Staff & App Users",
-      icon: ShieldCheckIcon,
-      badge: normalizeRole(user?.role) === "salesman" ? undefined : "Roles",
-    },
-    {
-      id: "about",
-      label: "About Us Page",
-      icon: BuildingLibraryIcon,
-      badge: "CMS",
-    },
-    {
-      id: "team",
-      label: "Our Team (About Us)",
-      icon: UserGroupIcon,
-      badge: "About Us",
-    },
-    { id: "coupons", label: "Coupons & Discounts", icon: TagIcon },
-    { id: "banners", label: "Campaign Banners", icon: SparklesIcon, badge: "Slider" },
-    {
-      id: "messages",
-      label: "Customer Inquiries",
+      label: "Reviews & Inbox",
+      subtitle: "Ratings & Inquiries",
       icon: ChatBubbleLeftRightIcon,
       badge: unreadMessagesCount > 0 ? `${unreadMessagesCount} New` : undefined,
     },
     {
-      id: "newsletters",
-      label: "Newsletter Subscribers",
-      icon: EnvelopeOpenIcon,
-      badge: subscribersCount > 0 ? `${subscribersCount}` : undefined,
+      id: "finance",
+      label: "Payments & Couriers",
+      subtitle: "bKash, COD, Shipping",
+      icon: CreditCardIcon,
     },
     {
-      id: "legal",
-      label: "Legal & Policies",
-      icon: ScaleIcon,
-      badge: "Live",
+      id: "settings",
+      label: "Settings & Staff",
+      subtitle: "Store Config & Roles",
+      icon: Cog6ToothIcon,
     },
-    { id: "settings", label: "Store Settings", icon: Cog6ToothIcon },
   ];
 
   const roleConfig = getRoleConfig(user?.role);
   const allowedTabs = getRoleAllowedTabs(user?.role);
-  const visibleNavItems = navItems.filter((item) => {
-    if (!allowedTabs.includes(item.id)) return false;
-    // Admin manages Team Members inside the unified About Us Page CMS
-    if (item.id === "team" && allowedTabs.includes("about")) return false;
-    return true;
-  });
+  const visibleNavItems = navItems.filter((item) => allowedTabs.includes(item.id));
 
   const handleTabClick = (tab: AdminTab) => {
     onSelectTab(tab);
@@ -150,6 +126,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
   return (
     <aside
+      aria-label="Admin navigation"
       className={`fixed inset-y-0 left-0 z-40 w-64 bg-stone-900 dark:bg-neutral-950 text-stone-200 flex flex-col border-r border-stone-800 transition-transform duration-300 md:translate-x-0 ${
         mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
       }`}
@@ -159,7 +136,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         <Link to="/" className="flex flex-col gap-0.5" title="Go to storefront">
           <BrandLogo variant="dark" className="h-7 sm:h-8 w-auto max-w-[145px]" />
           <span className="text-[10px] text-orange-400 font-semibold uppercase tracking-wider pl-0.5">
-            {roleConfig.shortLabel} Atelier
+            {roleConfig.shortLabel} Workspace
           </span>
         </Link>
 
@@ -169,9 +146,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       </div>
 
       {/* Navigation Menu */}
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+      <nav className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 space-y-1">
         <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-stone-400">
-          Atelier Control
+          SilkenDrift Operations
         </div>
 
         {visibleNavItems.map((item) => {
@@ -181,23 +158,33 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             <button
               key={item.id}
               type="button"
+              aria-current={isActive ? "page" : undefined}
               onClick={() => handleTabClick(item.id)}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left text-xs font-semibold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 ${
                 isActive
                   ? "bg-orange-600 text-white shadow-sm font-bold"
                   : "text-stone-300 hover:bg-stone-800/70 hover:text-white"
               }`}
             >
-              <div className="flex items-center gap-3">
-                <Icon className={`size-4.5 ${isActive ? "text-white" : "text-stone-400"}`} />
-                <span>{item.label}</span>
+              <div className="flex items-center gap-3 min-w-0">
+                <Icon className={`size-4.5 shrink-0 ${isActive ? "text-white" : "text-stone-400"}`} />
+                <div className="truncate">
+                  <div className="truncate leading-tight">{item.label}</div>
+                  <div
+                    className={`text-[10px] font-normal truncate mt-0.5 ${
+                      isActive ? "text-orange-100" : "text-stone-500"
+                    }`}
+                  >
+                    {item.subtitle}
+                  </div>
+                </div>
               </div>
               {item.badge && (
                 <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded-md font-mono ${
+                  className={`text-[10px] px-1.5 py-0.5 rounded-md font-mono shrink-0 ${
                     isActive
                       ? "bg-orange-700 text-white"
-                      : "bg-stone-800 text-stone-400"
+                      : "bg-stone-800 text-orange-400 border border-stone-700"
                   }`}
                 >
                   {item.badge}
@@ -208,7 +195,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         })}
 
         <div className="pt-4 px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-stone-400">
-          Storefront Link
+          Storefront
         </div>
 
         <Link
@@ -222,6 +209,19 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             <span>Open Live Website</span>
           </div>
           <span className="text-[10px] text-stone-400">New Tab</span>
+        </Link>
+
+        <Link
+          to="/user-guide?role=staff"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-stone-300 hover:bg-stone-800/70 hover:text-white transition"
+        >
+          <div className="flex items-center gap-3">
+            <ShieldCheckIcon className="size-4.5 text-orange-400" />
+            <span>Staff &amp; Admin Manual</span>
+          </div>
+          <span className="text-[10px] text-stone-400">Guide</span>
         </Link>
       </nav>
 
@@ -242,7 +242,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
           <div className="truncate flex-1">
             <p className="text-xs font-bold text-white truncate">
-              {user?.displayName || "Admin User"}
+              {user?.displayName || "Staff User"}
             </p>
             <div className="flex items-center gap-1 text-[11px] font-semibold text-orange-400">
               <ShieldCheckIcon className="size-3" />

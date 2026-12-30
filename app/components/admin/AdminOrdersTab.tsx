@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   MagnifyingGlassIcon,
   EyeIcon,
@@ -29,10 +29,12 @@ import {
   recordCodPaymentInitiated,
   formatPaymentTimestamp,
   isOrderBkashPaid,
-  inferRoleFromEmail,
+  normalizeRole,
 } from "~/firebase";
 import { Spinner } from "~/components/ui/spinner";
 import OrderPackagingStickerModal from "./OrderPackagingStickerModal";
+import { getAuthHeaders } from "~/lib/authHeaders";
+import AdminPagination from "./AdminPagination";
 
 interface AdminOrdersTabProps {
   orders: Order[];
@@ -48,11 +50,17 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
   storeSettings,
 }) => {
   const currentUser = useAppSelector((state) => state.auth.user);
-  const currentRole = inferRoleFromEmail(currentUser?.email, currentUser?.role);
+  const currentRole = normalizeRole(currentUser?.role);
   const isAdmin = currentRole === "admin";
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatus, setSelectedStatus] = useState<"all" | OrderStatus | "cancel_requests">("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, selectedStatus]);
 
   // Detail Modal State
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
@@ -60,7 +68,74 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
   const isBkashLocked = isSelectedOrderBkashPaid && !isAdmin;
 
   const [isUpdating, setIsUpdating] = useState(false);
+  const [bookingCourier, setBookingCourier] = useState<"steadfast" | "pathao" | null>(null);
+  const [checkingRisk, setCheckingRisk] = useState(false);
+  const [codRiskReport, setCodRiskReport] = useState<{
+    riskLevel: "low" | "medium" | "high" | "new";
+    successRatePercent: number | null;
+    internalTotalOrders: number;
+    internalDelivered: number;
+    internalCancelled: number;
+    recommendation: string;
+  } | null>(null);
   const [statusDraft, setStatusDraft] = useState<OrderStatus>("placed");
+  const handleBookRealCourier = async (courier: "steadfast" | "pathao") => {
+    if (!selectedOrder) return;
+    setBookingCourier(courier);
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch("/api/courier/book", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ orderId: selectedOrder.id, courier }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || `Failed to book parcel with ${courier}.`);
+      }
+      toast.success(
+        `Booked with ${data.booking.courierName}! Tracking: ${data.booking.trackingCode}`
+      );
+      setSelectedOrder({
+        ...selectedOrder,
+        courierName: data.booking.courierName,
+        trackingNumber: data.booking.trackingCode,
+        courierTrackingUrl: data.booking.trackingUrl,
+        orderStatus: "shipped",
+      });
+      onRefresh();
+    } catch (err: unknown) {
+      const error = err as Error;
+      toast.error(error.message || "Could not book parcel with courier.");
+    } finally {
+      setBookingCourier(null);
+    }
+  };
+
+  const handleCheckCodRisk = async (phone: string) => {
+    if (!phone) return;
+    setCheckingRisk(true);
+    setCodRiskReport(null);
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch("/api/courier/fraud-check", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ phone }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.report) {
+        throw new Error(data?.error || "Could not check customer COD risk.");
+      }
+      setCodRiskReport(data.report);
+    } catch (err: unknown) {
+      const error = err as Error;
+      toast.error(error.message || "COD risk check failed.");
+    } finally {
+      setCheckingRisk(false);
+    }
+  };
+
   const [paymentDraft, setPaymentDraft] = useState<"pending" | "paid">("pending");
   const [courierDraft, setCourierDraft] = useState("");
   const [trackingDraft, setTrackingDraft] = useState("");
@@ -381,7 +456,9 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredOrders.map((o) => (
+                filteredOrders
+                  .slice((page - 1) * pageSize, page * pageSize)
+                  .map((o) => (
                   <tr key={o.id} className="hover:bg-stone-50/50 dark:hover:bg-neutral-800/30">
                     <td className="py-3.5 px-4 font-mono font-bold text-gray-900 dark:text-white">
                       <div className="flex flex-col gap-1">
@@ -549,6 +626,15 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
               )}
             </tbody>
           </table>
+        </div>
+        <div className="px-4 pb-4">
+          <AdminPagination
+            page={page}
+            pageSize={pageSize}
+            totalItems={filteredOrders.length}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
         </div>
       </div>
 
@@ -831,7 +917,61 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
                           <p className="text-gray-500 text-[11px] mt-1.5">
                             Estimated: {selectedOrder.estimatedDeliveryDate}
                           </p>
-                          <div className="pt-2 mt-2 border-t border-stone-200/60 dark:border-neutral-800">
+
+                          {/* 1-Click Live Steadfast / Pathao Booking + COD Risk Check */}
+                          <div className="pt-2.5 mt-2.5 border-t border-stone-200/60 dark:border-neutral-800 space-y-2">
+                            <div className="flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                disabled={bookingCourier !== null}
+                                onClick={() => handleBookRealCourier("steadfast")}
+                                className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition cursor-pointer disabled:opacity-50"
+                              >
+                                {bookingCourier === "steadfast" ? "Booking..." : "Book Steadfast"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={bookingCourier !== null}
+                                onClick={() => handleBookRealCourier("pathao")}
+                                className="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition cursor-pointer disabled:opacity-50"
+                              >
+                                {bookingCourier === "pathao" ? "Booking..." : "Book Pathao"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={checkingRisk}
+                                onClick={() =>
+                                  handleCheckCodRisk(
+                                    selectedOrder.shippingAddress.phoneNumber ||
+                                      selectedOrder.customerPhone
+                                  )
+                                }
+                                className="px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-neutral-700 hover:bg-stone-100 dark:hover:bg-neutral-800 text-stone-700 dark:text-neutral-200 text-[11px] font-bold transition cursor-pointer disabled:opacity-50"
+                              >
+                                {checkingRisk ? "Checking..." : "Check COD Risk"}
+                              </button>
+                            </div>
+
+                            {codRiskReport && (
+                              <div
+                                className={`p-2 rounded-xl border text-[11px] leading-snug ${
+                                  codRiskReport.riskLevel === "high"
+                                    ? "bg-rose-50 border-rose-200 text-rose-800 dark:bg-rose-950/40 dark:border-rose-900 dark:text-rose-200"
+                                    : codRiskReport.riskLevel === "medium"
+                                    ? "bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-950/40 dark:border-amber-900 dark:text-amber-200"
+                                    : "bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-900 dark:text-emerald-200"
+                                }`}
+                              >
+                                <p className="font-bold uppercase text-[10px]">
+                                  COD Risk: {codRiskReport.riskLevel}
+                                  {codRiskReport.successRatePercent !== null
+                                    ? ` (${codRiskReport.successRatePercent}% delivered)`
+                                    : ` (${codRiskReport.internalTotalOrders} prior orders)`}
+                                </p>
+                                <p className="mt-0.5">{codRiskReport.recommendation}</p>
+                              </div>
+                            )}
+
                             <button
                               type="button"
                               onClick={() => handleOpenSticker(selectedOrder)}

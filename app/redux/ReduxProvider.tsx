@@ -4,8 +4,6 @@ import { store } from "./store";
 import {
   subscribeToAuthChanges,
   getUserProfileFromFirestore,
-  inferRoleFromEmail,
-  isStaffRole,
   normalizeRole,
   filterExistingWishlistProductIds,
 } from "~/firebase";
@@ -19,17 +17,12 @@ function AuthSync({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const unsubscribe = subscribeToAuthChanges(async (firebaseUser) => {
       if (firebaseUser) {
-        // Fetch verified user profile including admin/customer role from Firestore
         try {
           const profile = await getUserProfileFromFirestore(
             firebaseUser.uid,
             firebaseUser.email
           );
-          const rawRole = profile?.role;
-          const verifiedRole =
-            rawRole && isStaffRole(rawRole)
-              ? normalizeRole(rawRole)
-              : inferRoleFromEmail(firebaseUser.email, rawRole);
+          const verifiedRole = normalizeRole(profile?.role);
 
           dispatch(
             setUser({
@@ -44,26 +37,25 @@ function AuthSync({ children }: { children: React.ReactNode }) {
           );
         } catch (err) {
           console.warn("Could not load user profile from Firestore:", err);
-          const fallbackRole = inferRoleFromEmail(firebaseUser.email, "customer");
           dispatch(
             setUser({
               uid: firebaseUser.uid,
               email: firebaseUser.email,
               displayName: firebaseUser.displayName,
               photoURL: firebaseUser.photoURL,
-              role: fallbackRole,
+              role: "customer",
             })
           );
         }
 
-        // Sync and merge user's dynamic wishlist from Cloud Firestore
         dispatch(syncWishlistWithFirestore(firebaseUser.uid));
       } else {
         dispatch(setUser(null));
-        // Validate local wishlist against Firestore so deleted products don't linger for guests
         try {
           const rawWishlist =
-            typeof window !== "undefined" ? localStorage.getItem("fedoll_wishlist") : null;
+            typeof window !== "undefined"
+              ? localStorage.getItem("silkendrift_wishlist") || localStorage.getItem("fedoll_wishlist")
+              : null;
           if (rawWishlist) {
             const parsed = JSON.parse(rawWishlist);
             if (Array.isArray(parsed) && parsed.length > 0) {

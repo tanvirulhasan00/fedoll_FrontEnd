@@ -77,11 +77,13 @@ export interface ProductVariant {
 
 export interface ProductItem {
   id: string;
+  slug?: string; // SEO-friendly URL slug (e.g. "14oz-selvedge-denim-chore-jacket")
   name: string;
   categoryId?: string; // Unique primary key linking to ProductCategoryItem.id
   category: ProductCategory; // Category display name (e.g. "Men's")
   categoryPath?: string; // Human-readable hierarchical breadcrumb (e.g. "Summer > Men's")
   price: number;
+  costPrice?: number; // Unit Cost of Goods Sold (COGS) in BDT for Net Profit analytics
   originalPrice?: number;
   badge?: "New" | "Sale" | "Best Seller" | "Trending" | "Limited";
   rating: number;
@@ -749,7 +751,7 @@ export const initialProductsData: ProductItem[] = [
     images: [
       "https://images.unsplash.com/photo-1582552938357-32b906df40cb?auto=format&fit=crop&w=800&q=80",
       "https://images.unsplash.com/photo-1576995853123-5a10305d93c0?auto=format&fit=crop&w=800&q=80",
-      "https://images.unsplash.com/photo-1542272604-780c96856592?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1582552938357-32b906df40cb?auto=format&fit=crop&w=800&q=80",
     ],
     description:
       "Made with genuine 14oz shuttle-loom selvedge denim woven from 100% natural cotton. Features solid brass custom-embossed buttons, contrast white selvedge ID at the interior placket, and deep utility pockets.",
@@ -776,7 +778,7 @@ export const initialProductsData: ProductItem[] = [
         name: "Washed Black",
         hex: "#1e293b",
         images: [
-          "https://images.unsplash.com/photo-1542272604-780c96856592?auto=format&fit=crop&w=800&q=80",
+          "https://images.unsplash.com/photo-1582552938357-32b906df40cb?auto=format&fit=crop&w=800&q=80",
           "https://images.unsplash.com/photo-1523381294911-8d3cead13475?auto=format&fit=crop&w=800&q=80",
         ],
       },
@@ -785,8 +787,8 @@ export const initialProductsData: ProductItem[] = [
       { id: "var-dn-ind-s", color: "Deep Indigo", colorHex: "#1e3a8a", size: "S", sku: "FD-DN-02-IND-S", stockCount: 6, inStock: true, images: ["https://images.unsplash.com/photo-1582552938357-32b906df40cb?auto=format&fit=crop&w=800&q=80"] },
       { id: "var-dn-ind-m", color: "Deep Indigo", colorHex: "#1e3a8a", size: "M", sku: "FD-DN-02-IND-M", stockCount: 10, inStock: true, images: ["https://images.unsplash.com/photo-1582552938357-32b906df40cb?auto=format&fit=crop&w=800&q=80"] },
       { id: "var-dn-ind-l", color: "Deep Indigo", colorHex: "#1e3a8a", size: "L", sku: "FD-DN-02-IND-L", stockCount: 5, inStock: true, images: ["https://images.unsplash.com/photo-1582552938357-32b906df40cb?auto=format&fit=crop&w=800&q=80"] },
-      { id: "var-dn-blk-m", color: "Washed Black", colorHex: "#1e293b", size: "M", sku: "FD-DN-02-BLK-M", stockCount: 8, inStock: true, images: ["https://images.unsplash.com/photo-1542272604-780c96856592?auto=format&fit=crop&w=800&q=80"] },
-      { id: "var-dn-blk-l", color: "Washed Black", colorHex: "#1e293b", size: "L", sku: "FD-DN-02-BLK-L", stockCount: 4, inStock: true, images: ["https://images.unsplash.com/photo-1542272604-780c96856592?auto=format&fit=crop&w=800&q=80"] },
+      { id: "var-dn-blk-m", color: "Washed Black", colorHex: "#1e293b", size: "M", sku: "FD-DN-02-BLK-M", stockCount: 8, inStock: true, images: ["https://images.unsplash.com/photo-1582552938357-32b906df40cb?auto=format&fit=crop&w=800&q=80"] },
+      { id: "var-dn-blk-l", color: "Washed Black", colorHex: "#1e293b", size: "L", sku: "FD-DN-02-BLK-L", stockCount: 4, inStock: true, images: ["https://images.unsplash.com/photo-1582552938357-32b906df40cb?auto=format&fit=crop&w=800&q=80"] },
     ],
     isFeatured: true,
     inStock: true,
@@ -1019,7 +1021,7 @@ export const initialProductsData: ProductItem[] = [
     rating: 4.9,
     reviewCount: 178,
     images: [
-      "https://images.unsplash.com/photo-1542272604-780c96856592?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1582552938357-32b906df40cb?auto=format&fit=crop&w=800&q=80",
       "https://images.unsplash.com/photo-1582552938357-32b906df40cb?auto=format&fit=crop&w=800&q=80",
     ],
     description:

@@ -1,0 +1,53 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isStaff() {
+      return isSignedIn() &&
+        request.auth.token.role in ['admin', 'manager', 'salesman'];
+    }
+
+    function isManagerOrAdmin() {
+      return isSignedIn() &&
+        request.auth.token.role in ['admin', 'manager'];
+    }
+
+    function isValidImage(maxMb) {
+      return request.resource != null &&
+        request.resource.size <= maxMb * 1024 * 1024 &&
+        request.resource.contentType.matches('image/(jpeg|png|webp|avif|gif)');
+    }
+
+    // Product catalog imagery & 2D trial-room transparent overlays
+    match /products/{allPaths=**} {
+      allow read: if true;
+      allow write: if isManagerOrAdmin() && isValidImage(8);
+    }
+
+    match /trial-room-overlays/{fileName} {
+      allow read: if true;
+      allow write: if isManagerOrAdmin() && isValidImage(5);
+    }
+
+    // Verified customer review photos (max 4MB image)
+    match /review-images/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isSignedIn() && isValidImage(4);
+      allow delete: if isStaff();
+    }
+
+    // Storefront banners & brand assets
+    match /banners/{allPaths=**} {
+      allow read: if true;
+      allow write: if isManagerOrAdmin() && isValidImage(8);
+    }
+
+    // Deny all other buckets/paths by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
