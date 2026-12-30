@@ -47,8 +47,9 @@ export async function action({ request }: ActionFunctionArgs) {
 
     const order = snap.data() || {};
     const addr = order.shippingAddress || {};
-    const fullAddress = [addr.streetAddress, addr.city, addr.district]
+    const fullAddress = [addr.streetAddress, addr.city, addr.subDistrict, addr.district]
       .filter(Boolean)
+      .filter((v, idx, arr) => arr.findIndex((x) => String(x).toLowerCase() === String(v).toLowerCase()) === idx)
       .join(", ");
 
     // Only collect COD amount if order is NOT already paid online via bKash

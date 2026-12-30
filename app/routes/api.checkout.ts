@@ -45,6 +45,7 @@ export async function action({ request }: ActionFunctionArgs) {
       customerEmail: verifiedEmail || body?.customerEmail || "",
       streetAddress: body?.streetAddress,
       city: body?.city,
+      subDistrict: body?.subDistrict,
       district: body?.district,
       postalCode: body?.postalCode,
       notes: body?.notes,

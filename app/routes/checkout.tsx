@@ -38,6 +38,7 @@ import {
   ArrowRightIcon,
   UserIcon,
   PhoneIcon,
+  EnvelopeIcon,
   MapPinIcon,
   CreditCardIcon,
   BanknotesIcon,
@@ -94,6 +95,41 @@ const BANGLADESH_DISTRICTS = [
   "Other District",
 ];
 
+const BANGLADESH_SUBDISTRICTS: Record<string, string[]> = {
+  Dhaka: [
+    "Savar",
+    "Dhamrai",
+    "Keraniganj",
+    "Dohar",
+    "Nawabganj",
+    "Uttara",
+    "Dhanmondi",
+    "Mirpur",
+    "Gulshan",
+    "Banani",
+    "Mohammadpur",
+    "Motijheel",
+    "Badda",
+    "Rampura",
+    "Khilgaon",
+    "Jatrabari",
+    "Tejgaon",
+    "Paltan",
+  ],
+  Gazipur: ["Gazipur Sadar", "Tongi", "Kaliakair", "Kapasia", "Sreepur", "Kaliganj"],
+  Narayanganj: ["Narayanganj Sadar", "Siddhirganj", "Fatullah", "Bandar", "Rupganj", "Sonargaon", "Araihazar"],
+  Chattogram: ["Agrabad", "Kotwali", "Panchlaish", "Halishahar", "Pahartali", "Hathazari", "Sitakunda", "Patiya", "Raozan", "Mirsharai", "Anwara"],
+  Sylhet: ["Sylhet Sadar", "Beanibazar", "Golapganj", "Zakiganj", "Jaintiapur", "Kanaighat", "Companiganj", "Fenchuganj"],
+  Rajshahi: ["Boalia", "Motihar", "Rajpara", "Paba", "Bagha", "Charghat", "Durgapur", "Godagari", "Puthia", "Tanore"],
+  Khulna: ["Khulna Sadar", "Sonadanga", "Khalishpur", "Daulatpur", "Dumuria", "Batiaghata", "Phultala", "Rupsha"],
+  Barishal: ["Barishal Sadar", "Bakerganj", "Babuganj", "Banaripara", "Gaurnadi", "Mehendiganj", "Wazirpur"],
+  Rangpur: ["Rangpur Sadar", "Badarganj", "Gangachara", "Kaunia", "Mithapukur", "Pirgachha", "Pirganj", "Taraganj"],
+  Mymensingh: ["Mymensingh Sadar", "Bhaluka", "Trishal", "Muktagachha", "Fulbaria", "Gaffargaon", "Gauripur", "Ishwarganj"],
+  Cumilla: ["Cumilla Sadar", "Daudkandi", "Chandina", "Debidwar", "Laksam", "Muradnagar", "Burichang", "Chauddagram"],
+  Bogura: ["Bogura Sadar", "Sherpur", "Shibganj", "Gabtali", "Kahaloo", "Nandigram", "Sariakandi", "Sonatola"],
+  "Cox's Bazar": ["Cox's Bazar Sadar", "Chakaria", "Teknaf", "Ukhia", "Ramu", "Maheshkhali", "Pekua"],
+};
+
 export default function CheckoutPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -121,7 +157,8 @@ export default function CheckoutPage() {
   const [emailAddress, setEmailAddress] = useState("");
   const [streetAddress, setStreetAddress] = useState("");
   const [district, setDistrict] = useState("Dhaka");
-  const [cityThana, setCityThana] = useState("Uttara");
+  const [subDistrict, setSubDistrict] = useState("");
+  const [cityThana, setCityThana] = useState("");
   const [deliveryNotes, setDeliveryNotes] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
   const [saveAsDefault, setSaveAsDefault] = useState(true);
@@ -252,6 +289,7 @@ export default function CheckoutPage() {
       if (user.deliveryAddress) {
         if (user.deliveryAddress.street) setStreetAddress(user.deliveryAddress.street);
         if (user.deliveryAddress.district) setDistrict(user.deliveryAddress.district);
+        if (user.deliveryAddress.subDistrict) setSubDistrict(user.deliveryAddress.subDistrict);
         if (user.deliveryAddress.city) setCityThana(user.deliveryAddress.city);
       }
     }
@@ -485,6 +523,17 @@ export default function CheckoutPage() {
       return;
     }
 
+    const cleanEmail = (user?.email || emailAddress).trim().toLowerCase();
+    if (!isAuthenticated && (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail))) {
+      toast.error("Please enter a valid email address so we can send your order invoice & tracking updates.");
+      return;
+    }
+
+    if (!subDistrict.trim()) {
+      toast.error("Please enter or select your Sub-district / Upazila.");
+      return;
+    }
+
     if (!streetAddress.trim() || streetAddress.trim().length < 5) {
       toast.error("Please enter the complete delivery street address.");
       return;
@@ -528,9 +577,10 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           customerName: fullName.trim(),
           customerPhone: cleanPhone,
-          customerEmail: user?.email || emailAddress.trim() || "",
+          customerEmail: cleanEmail,
           streetAddress: streetAddress.trim(),
-          city: cityThana.trim() || district,
+          city: cityThana.trim() || subDistrict.trim() || district,
+          subDistrict: subDistrict.trim(),
           district: district.trim(),
           notes: deliveryNotes.trim(),
           paymentMethod: safePaymentMethod,
@@ -550,7 +600,8 @@ export default function CheckoutPage() {
       if (saveAsDefault && isAuthenticated && user?.uid) {
         const addressData = {
           street: streetAddress.trim(),
-          city: cityThana.trim() || district,
+          city: cityThana.trim() || subDistrict.trim() || district,
+          subDistrict: subDistrict.trim(),
           district: district.trim(),
         };
         try {
@@ -820,7 +871,7 @@ export default function CheckoutPage() {
           <div class="info-line"><strong>${order.shippingAddress.fullName || order.customerName}</strong></div>
           <div class="info-line">Phone: <strong>${order.shippingAddress.phoneNumber}</strong></div>
           <div class="info-line">Email: ${order.customerEmail}</div>
-          <div class="info-line">Address: ${order.shippingAddress.streetAddress}, ${order.shippingAddress.city}, ${order.shippingAddress.district}</div>
+          <div class="info-line">Address: ${[order.shippingAddress.streetAddress, order.shippingAddress.city, order.shippingAddress.subDistrict, order.shippingAddress.district].filter(Boolean).filter((v, i, a) => a.findIndex((x) => x!.toLowerCase() === v!.toLowerCase()) === i).join(", ")}</div>
           ${order.shippingAddress.notes ? `<div class="info-line" style="margin-top:4px; font-style:italic; color:#78716c;">Note: "${order.shippingAddress.notes}"</div>` : ""}
         </div>
       </div>
@@ -1091,9 +1142,18 @@ export default function CheckoutPage() {
                     Delivery Address
                   </span>
                   <p className="font-semibold text-gray-800 dark:text-neutral-200 mt-0.5">
-                    {completedOrder.shippingAddress.streetAddress},{" "}
-                    {completedOrder.shippingAddress.city},{" "}
-                    {completedOrder.shippingAddress.district}
+                    {[
+                      completedOrder.shippingAddress.streetAddress,
+                      completedOrder.shippingAddress.city,
+                      completedOrder.shippingAddress.subDistrict,
+                      completedOrder.shippingAddress.district,
+                    ]
+                      .filter(Boolean)
+                      .filter(
+                        (v, i, a) =>
+                          a.findIndex((x) => x!.toLowerCase() === v!.toLowerCase()) === i
+                      )
+                      .join(", ")}
                   </p>
                   <p className="text-gray-500 text-[11px]">
                     Phone: {completedOrder.shippingAddress.phoneNumber}
@@ -1593,6 +1653,34 @@ export default function CheckoutPage() {
                       </div>
                     </div>
 
+                    {/* Email Address (Shown & Required for Guest Customers Only — Signed-in customers use their account email automatically) */}
+                    {!isAuthenticated && (
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="guest-checkout-email"
+                          className="text-xs font-bold text-gray-800 dark:text-neutral-200 block"
+                        >
+                          Email Address <span className="text-rose-500">*</span>
+                          <span className="ml-1.5 font-normal text-[11px] text-gray-500 dark:text-neutral-400">
+                            (For automatic order invoice &amp; delivery updates)
+                          </span>
+                        </label>
+                        <div className="relative">
+                          <EnvelopeIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-gray-400" />
+                          <input
+                            id="guest-checkout-email"
+                            type="email"
+                            required
+                            autoComplete="email"
+                            value={emailAddress}
+                            onChange={(e) => setEmailAddress(e.target.value)}
+                            placeholder="e.g. customer@gmail.com"
+                            className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-xs font-medium text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-600"
+                          />
+                        </div>
+                      </div>
+                    )}
+
                     {/* Street Address */}
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-gray-800 dark:text-neutral-200 block">
@@ -1608,15 +1696,18 @@ export default function CheckoutPage() {
                       />
                     </div>
 
-                    {/* District & City/Thana */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* District, Sub-district (Upazila) & Area */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div className="space-y-1.5">
                         <label className="text-xs font-bold text-gray-800 dark:text-neutral-200 block">
                           District / Division <span className="text-rose-500">*</span>
                         </label>
                         <select
                           value={district}
-                          onChange={(e) => setDistrict(e.target.value)}
+                          onChange={(e) => {
+                            setDistrict(e.target.value);
+                            setSubDistrict("");
+                          }}
                           className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-xs font-semibold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-600 cursor-pointer"
                         >
                           {BANGLADESH_DISTRICTS.map((dist) => (
@@ -1628,14 +1719,42 @@ export default function CheckoutPage() {
                       </div>
 
                       <div className="space-y-1.5">
+                        <label
+                          htmlFor="checkout-subdistrict"
+                          className="text-xs font-bold text-gray-800 dark:text-neutral-200 block"
+                        >
+                          Sub-district / Upazila <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          id="checkout-subdistrict"
+                          type="text"
+                          required
+                          list="bd-subdistrict-options"
+                          value={subDistrict}
+                          onChange={(e) => setSubDistrict(e.target.value)}
+                          placeholder={
+                            district === "Dhaka"
+                              ? "e.g. Savar / Uttara / Dhanmondi"
+                              : `Enter upazila / thana in ${district}`
+                          }
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-xs font-medium text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-600"
+                        />
+                        <datalist id="bd-subdistrict-options">
+                          {(BANGLADESH_SUBDISTRICTS[district] || []).map((sd) => (
+                            <option key={sd} value={sd} />
+                          ))}
+                        </datalist>
+                      </div>
+
+                      <div className="space-y-1.5">
                         <label className="text-xs font-bold text-gray-800 dark:text-neutral-200 block">
-                          City / Thana / Area
+                          Area / Neighborhood
                         </label>
                         <input
                           type="text"
                           value={cityThana}
                           onChange={(e) => setCityThana(e.target.value)}
-                          placeholder="e.g. Uttara / Dhanmondi / Agrabad"
+                          placeholder="e.g. Sector 3 / Ashulia / Bazar"
                           className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-xs font-medium text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-600"
                         />
                       </div>

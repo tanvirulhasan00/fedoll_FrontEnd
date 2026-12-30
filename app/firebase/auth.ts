@@ -42,6 +42,7 @@ export interface FirestoreUserProfile {
   deliveryAddress?: {
     street?: string;
     city?: string;
+    subDistrict?: string;
     district?: string;
     postalCode?: string;
   };
@@ -468,6 +469,7 @@ export const adminCreateStaffAccount = async (params: {
   deliveryAddress?: {
     street?: string;
     city?: string;
+    subDistrict?: string;
     district?: string;
     postalCode?: string;
   };

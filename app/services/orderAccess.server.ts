@@ -81,6 +81,7 @@ export function sanitizeOrderForCustomerView(
       phoneNumber: String(addr.phoneNumber || raw.customerPhone || ""),
       streetAddress: String(addr.streetAddress || addr.street || ""),
       city: String(addr.city || ""),
+      subDistrict: addr.subDistrict ? String(addr.subDistrict) : undefined,
       district: String(addr.district || ""),
       postalCode: addr.postalCode || undefined,
       notes: addr.notes || raw.notes || undefined,

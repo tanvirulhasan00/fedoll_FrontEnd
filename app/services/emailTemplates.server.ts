@@ -22,6 +22,7 @@ export interface FullOrderEmailData {
   customerEmail?: string;
   streetAddress?: string;
   city?: string;
+  subDistrict?: string;
   district?: string;
   subtotal?: number;
   discount?: number;
@@ -213,8 +214,9 @@ export function buildOrderConfirmedEmail(order: FullOrderEmailData): {
   const trackUrl = `${siteUrl}/track-order?order=${encodeURIComponent(
     order.orderNumber
   )}&phone=${encodeURIComponent(order.customerPhone || "")}`;
-  const fullAddress = [order.streetAddress, order.city, order.district]
+  const fullAddress = [order.streetAddress, order.city, order.subDistrict, order.district]
     .filter(Boolean)
+    .filter((v, idx, arr) => arr.findIndex((x) => x!.toLowerCase() === v!.toLowerCase()) === idx)
     .join(", ");
 
   const isPaid = order.paymentStatus.toLowerCase() === "paid";
@@ -309,8 +311,9 @@ export function buildAdminNewOrderEmail(order: FullOrderEmailData): {
 } {
   const siteUrl = getSiteUrl(order.siteUrl);
   const adminUrl = `${siteUrl}/admin?tab=orders`;
-  const fullAddress = [order.streetAddress, order.city, order.district]
+  const fullAddress = [order.streetAddress, order.city, order.subDistrict, order.district]
     .filter(Boolean)
+    .filter((v, idx, arr) => arr.findIndex((x) => x!.toLowerCase() === v!.toLowerCase()) === idx)
     .join(", ");
 
   const bodyHtml = `

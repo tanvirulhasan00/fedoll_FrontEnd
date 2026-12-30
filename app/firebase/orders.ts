@@ -34,6 +34,7 @@ export interface OrderShippingAddress {
   phoneNumber: string;
   streetAddress: string;
   city: string;
+  subDistrict?: string;
   district: string;
   postalCode?: string;
   notes?: string;

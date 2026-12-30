@@ -924,7 +924,17 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
                             {selectedOrder.shippingAddress.streetAddress}
                           </p>
                           <p className="text-gray-600 dark:text-neutral-300">
-                            {selectedOrder.shippingAddress.city}, {selectedOrder.shippingAddress.district}
+                            {[
+                              selectedOrder.shippingAddress.city,
+                              selectedOrder.shippingAddress.subDistrict,
+                              selectedOrder.shippingAddress.district,
+                            ]
+                              .filter(Boolean)
+                              .filter(
+                                (v, i, arr) =>
+                                  arr.findIndex((x) => x!.toLowerCase() === v!.toLowerCase()) === i
+                              )
+                              .join(", ")}
                           </p>
                           <p className="text-gray-500 font-mono mt-1">
                             Phone: {selectedOrder.shippingAddress.phoneNumber}

@@ -3,6 +3,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 export interface UserDeliveryAddress {
   street?: string;
   city?: string;
+  subDistrict?: string;
   district?: string;
   postalCode?: string;
 }

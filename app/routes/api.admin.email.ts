@@ -29,6 +29,7 @@ function orderDocToNotificationPayload(
     customerEmail: (overrideEmail || order.customerEmail || "").trim(),
     streetAddress: String(addr.streetAddress || addr.street || ""),
     city: String(addr.city || ""),
+    subDistrict: addr.subDistrict ? String(addr.subDistrict) : undefined,
     district: String(addr.district || "Dhaka"),
     subtotal: Number(order.subtotal || 0),
     discount: Number(order.discount || 0),

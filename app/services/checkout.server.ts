@@ -23,6 +23,7 @@ export interface ServerCheckoutRequest {
   customerEmail?: string;
   streetAddress: string;
   city: string;
+  subDistrict?: string;
   district: string;
   postalCode?: string;
   notes?: string;
@@ -70,7 +71,8 @@ export async function executeServerCheckout(input: ServerCheckoutRequest): Promi
   const normalizedPhone = normalizeBdPhone(input.customerPhone || "");
   const streetAddress = (input.streetAddress || "").trim();
   const district = (input.district || "Dhaka").trim();
-  const city = (input.city || district).trim();
+  const subDistrict = (input.subDistrict || "").trim();
+  const city = (input.city || subDistrict || district).trim();
   const customerEmail = (input.customerEmail || "").trim().toLowerCase();
 
   if (customerName.length < 2) {
@@ -78,6 +80,9 @@ export async function executeServerCheckout(input: ServerCheckoutRequest): Promi
   }
   if (!BD_PHONE_REGEX.test(normalizedPhone)) {
     throw new Error("Please enter a valid 11-digit Bangladesh mobile number (e.g. 017XXXXXXXX).");
+  }
+  if (input.isGuest && (!customerEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail))) {
+    throw new Error("Please enter a valid email address to receive your order invoice and tracking updates.");
   }
   if (streetAddress.length < 5) {
     throw new Error("Please provide a complete delivery street address.");
@@ -327,6 +332,7 @@ export async function executeServerCheckout(input: ServerCheckoutRequest): Promi
         phoneNumber: normalizedPhone,
         streetAddress,
         city,
+        subDistrict,
         district,
         postalCode: input.postalCode || "",
         notes: input.notes || "",
@@ -466,6 +472,7 @@ export async function executeServerCheckout(input: ServerCheckoutRequest): Promi
     customerEmail: createdOrder.customerEmail,
     streetAddress: createdOrder.shippingAddress.streetAddress,
     city: createdOrder.shippingAddress.city,
+    subDistrict: createdOrder.shippingAddress.subDistrict,
     district: createdOrder.shippingAddress.district,
     subtotal: createdOrder.subtotal,
     discount: createdOrder.discount,
