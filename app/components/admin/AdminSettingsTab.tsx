@@ -23,6 +23,7 @@ import { saveStoreSettings } from "~/firebase";
 import { useAppDispatch } from "~/redux/hooks/hook";
 import { setStoreSettings } from "~/redux/features/storeSettingsSlice";
 import { Spinner } from "~/components/ui/spinner";
+import { getAuthHeaders } from "~/lib/authHeaders";
 
 interface AdminSettingsTabProps {
   settings: StoreGeneralSettings;
@@ -39,6 +40,36 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
   const [form, setForm] = useState<StoreGeneralSettings>(initialSettings);
   const [isSaving, setIsSaving] = useState(false);
   const [isTogglingTrialRoom, setIsTogglingTrialRoom] = useState(false);
+  const [testEmailTo, setTestEmailTo] = useState(initialSettings.contactEmail || "");
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
+
+  const handleSendTestEmail = async () => {
+    const target = testEmailTo.trim();
+    if (!target || !target.includes("@")) {
+      toast.error("Please enter a valid recipient email address.");
+      return;
+    }
+    setSendingTestEmail(true);
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch("/api/admin/email", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ intent: "test", to: target }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || "Test email failed. Check server .env credentials.");
+      }
+      toast.success(
+        `Test email delivered to ${data.sentTo} via ${String(data.provider || "email").toUpperCase()}!`
+      );
+    } catch (err: unknown) {
+      toast.error((err as Error)?.message || "Could not send test email.");
+    } finally {
+      setSendingTestEmail(false);
+    }
+  };
 
   useEffect(() => {
     setForm(initialSettings);
@@ -459,6 +490,49 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
           </button>
         </div>
       </form>
+
+      {/* Automated Order Emails Verification Card */}
+      <div className="bg-white dark:bg-neutral-900 p-6 sm:p-7 rounded-3xl border border-stone-200/80 dark:border-neutral-800 shadow-xs space-y-4">
+        <div className="flex items-start gap-3.5">
+          <div className="size-11 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-100 dark:border-emerald-900/40 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+            <EnvelopeIcon className="size-6" />
+          </div>
+          <div className="flex-1">
+            <h3 className="text-sm font-bold text-gray-900 dark:text-white flex flex-wrap items-center gap-2">
+              <span>Automated Order Emails (Resend / Gmail SMTP)</span>
+              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                Server-Secured
+              </span>
+            </h3>
+            <p className="text-xs text-gray-500 dark:text-neutral-400 mt-0.5 leading-relaxed">
+              Automatically emails itemized invoices on COD placement &amp; bKash verification, courier dispatch updates, and admin alerts (<code className="font-mono">ADMIN_ORDER_EMAIL</code>). Configure <code className="font-mono">RESEND_API_KEY</code> or <code className="font-mono">SMTP_HOST/USER/PASS</code> in your server <code className="font-mono">.env</code> and verify delivery below.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+          <input
+            type="email"
+            value={testEmailTo}
+            onChange={(e) => setTestEmailTo(e.target.value)}
+            placeholder="Recipient email (e.g. tanvirhasan00@gmail.com)"
+            className="flex-1 px-3.5 py-2.5 text-xs bg-stone-50 dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700 rounded-xl text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+          />
+          <button
+            type="button"
+            disabled={sendingTestEmail}
+            onClick={handleSendTestEmail}
+            className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
+          >
+            {sendingTestEmail ? (
+              <Spinner className="size-3.5 text-white" />
+            ) : (
+              <EnvelopeIcon className="size-4" />
+            )}
+            <span>{sendingTestEmail ? "Sending Test..." : "Send Test Email"}</span>
+          </button>
+        </div>
+      </div>
 
       {/* Payment Gateway Settings Quick Link Card */}
       <div className="bg-white dark:bg-neutral-900 p-6 sm:p-7 rounded-3xl border border-stone-200/80 dark:border-neutral-800 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">

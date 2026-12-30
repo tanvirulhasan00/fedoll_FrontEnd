@@ -457,16 +457,33 @@ export async function executeServerCheckout(input: ServerCheckoutRequest): Promi
     }
   }
 
-  // 6. COD confirmed — fire non-blocking SMS / Email / Admin Telegram notifications & Meta CAPI Purchase
+  // 6. COD confirmed — fire non-blocking SMS / Email (Customer Invoice + Admin Alert) / Telegram & Meta CAPI Purchase
   notifyOrderConfirmed({
+    orderId: createdOrder.id,
     orderNumber: createdOrder.orderNumber,
     customerName: createdOrder.customerName,
     customerPhone: createdOrder.customerPhone,
     customerEmail: createdOrder.customerEmail,
+    streetAddress: createdOrder.shippingAddress.streetAddress,
+    city: createdOrder.shippingAddress.city,
+    district: createdOrder.shippingAddress.district,
+    subtotal: createdOrder.subtotal,
+    discount: createdOrder.discount,
+    shippingFee: createdOrder.shippingFee,
     totalAmount: createdOrder.totalAmount,
     paymentMethod: createdOrder.paymentMethod,
     paymentStatus: createdOrder.paymentStatus,
-    district: createdOrder.shippingAddress.district,
+    estimatedDeliveryDate: createdOrder.estimatedDeliveryDate,
+    notes: createdOrder.notes,
+    items: createdOrder.items.map((it) => ({
+      name: it.name,
+      quantity: it.quantity,
+      price: it.price,
+      size: it.size,
+      color: it.color,
+      image: it.image,
+    })),
+    siteUrl: input.origin,
   }).catch(() => {});
 
   sendMetaCapiPurchase({

@@ -48,6 +48,7 @@ export default [
 
   // Server APIs
   route("api/admin/staff", "routes/api.admin.staff.ts"),
+  route("api/admin/email", "routes/api.admin.email.ts"),
   route("api/media/upload", "routes/api.media.upload.ts"),
   route("api/checkout", "routes/api.checkout.ts"),
   route("api/orders/track", "routes/api.orders.track.ts"),

@@ -142,6 +142,13 @@ async function run() {
       const mediaRes = await fetch(`${BASE_URL}/api/media/upload`, { method: "POST" });
       assert.ok([401, 403, 503].includes(mediaRes.status), `Unexpected media status: ${mediaRes.status}`);
 
+      const emailRes = await fetch(`${BASE_URL}/api/admin/email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ intent: "test", to: "test@example.com" }),
+      });
+      assert.ok([401, 403, 503].includes(emailRes.status), `Unexpected admin email status: ${emailRes.status}`);
+
       const receiptRes = await fetch(`${BASE_URL}/api/orders/receipt?orderId=abc&rt=forged.sig`);
       assert.equal(receiptRes.status, 403);
 

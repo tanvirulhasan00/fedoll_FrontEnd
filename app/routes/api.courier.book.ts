@@ -118,6 +118,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
     // Notify shopper via SMS/Email non-blockingly
     notifyCourierDispatched({
+      orderId,
       orderNumber: String(order.orderNumber || orderId),
       customerName: String(order.customerName || "Customer"),
       customerPhone: String(order.customerPhone || ""),
@@ -127,6 +128,8 @@ export async function action({ request }: ActionFunctionArgs) {
       paymentStatus: String(order.paymentStatus || "pending"),
       courierName: booking.courierName,
       trackingNumber: booking.trackingCode,
+      courierTrackingUrl: booking.trackingUrl,
+      siteUrl: new URL(request.url).origin,
     }).catch(() => {});
 
     return Response.json({

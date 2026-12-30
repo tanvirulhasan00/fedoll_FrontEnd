@@ -180,17 +180,38 @@ async function handleBkashCallback(request: Request) {
         ]);
       }
 
-      // Send confirmed SMS / Email / Admin Telegram notification & Meta CAPI Purchase non-blockingly
+      // Send confirmed SMS / Email (Customer Invoice + Admin Alert) / Telegram & Meta CAPI Purchase non-blockingly
       if (order) {
+        const addr = order.shippingAddress || {};
         notifyOrderConfirmed({
+          orderId: resolvedOrderId,
           orderNumber: String(order.orderNumber || resolvedOrderId),
           customerName: String(order.customerName || "Customer"),
           customerPhone: String(order.customerPhone || ""),
           customerEmail: String(order.customerEmail || ""),
+          streetAddress: String(addr.streetAddress || addr.street || ""),
+          city: String(addr.city || ""),
+          district: String(addr.district || "Dhaka"),
+          subtotal: Number(order.subtotal || 0),
+          discount: Number(order.discount || 0),
+          shippingFee: Number(order.shippingFee || 0),
           totalAmount: Number(order.totalAmount || paymentDetails.amount || 0),
           paymentMethod: "bkash",
           paymentStatus: "paid",
-          district: order.shippingAddress?.district,
+          trxID: paymentDetails.trxID,
+          estimatedDeliveryDate: order.estimatedDeliveryDate,
+          notes: order.notes || addr.notes,
+          items: Array.isArray(order.items)
+            ? order.items.map((it: any) => ({
+                name: String(it.name || "Garment"),
+                quantity: Number(it.quantity || 1),
+                price: Number(it.price || 0),
+                size: it.size,
+                color: it.color,
+                image: it.image,
+              }))
+            : [],
+          siteUrl: new URL(request.url).origin,
         }).catch(() => {});
 
         sendMetaCapiPurchase({

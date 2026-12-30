@@ -6,6 +6,10 @@ import {
   enforceRateLimit,
 } from "~/services/firebaseAdmin.server";
 import { restoreOrderStockServer } from "~/services/checkout.server";
+import {
+  notifyOrderCancelled,
+  notifyOrderDelivered,
+} from "~/services/notifications.server";
 import type { OrderStatus } from "~/firebase/orders";
 
 function mapCourierStatusToOrderStatus(rawStatus: string): OrderStatus | null {
@@ -136,6 +140,27 @@ export async function action({ request }: ActionFunctionArgs) {
     }
 
     await orderDoc.ref.update(updates);
+
+    // Fire lifecycle customer emails non-blockingly on delivery / cancellation
+    const emailPayload = {
+      orderId: orderDoc.id,
+      orderNumber: String(order.orderNumber || orderDoc.id),
+      customerName: String(order.customerName || "Customer"),
+      customerPhone: String(order.customerPhone || ""),
+      customerEmail: String(order.customerEmail || ""),
+      totalAmount: Number(order.totalAmount || 0),
+      paymentMethod: String(order.paymentMethod || "cod"),
+      paymentStatus: String(updates.paymentStatus || order.paymentStatus || "pending"),
+      courierName: order.courierName,
+      trackingNumber: order.trackingNumber,
+    };
+
+    if (mappedStatus === "delivered") {
+      notifyOrderDelivered(emailPayload).catch(() => {});
+    } else if (mappedStatus === "cancelled") {
+      notifyOrderCancelled(emailPayload, `Courier update: ${rawStatus}`).catch(() => {});
+    }
+
     return Response.json({ received: true, matched: true, orderId: orderDoc.id, mappedStatus });
   } catch (err: unknown) {
     if (err instanceof Response) return err;

@@ -1,4 +1,5 @@
 import { isAdminSdkConfigured } from "~/services/firebaseAdmin.server";
+import { getActiveEmailProvider } from "~/services/notifications.server";
 
 export async function loader() {
   const bkashConfigured = Boolean(
@@ -29,7 +30,8 @@ export async function loader() {
         steadfastConfigured,
         pathaoConfigured,
         geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
-        emailConfigured: Boolean(process.env.RESEND_API_KEY),
+        emailConfigured: getActiveEmailProvider() !== "none",
+        emailProvider: getActiveEmailProvider(),
         smsConfigured: Boolean(process.env.BD_SMS_API_URL && process.env.BD_SMS_API_KEY),
         telegramConfigured: Boolean(
           process.env.ADMIN_TELEGRAM_BOT_TOKEN && process.env.ADMIN_TELEGRAM_CHAT_ID

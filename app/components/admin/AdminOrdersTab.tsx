@@ -8,6 +8,7 @@ import {
   XMarkIcon,
   ShieldCheckIcon,
   CheckCircleIcon,
+  EnvelopeIcon,
   DocumentDuplicateIcon,
   ArrowPathIcon,
   TagIcon,
@@ -70,6 +71,8 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
   const [isUpdating, setIsUpdating] = useState(false);
   const [bookingCourier, setBookingCourier] = useState<"steadfast" | "pathao" | null>(null);
   const [checkingRisk, setCheckingRisk] = useState(false);
+  const [resendingEmail, setResendingEmail] = useState(false);
+  const [showManualCourier, setShowManualCourier] = useState(false);
   const [codRiskReport, setCodRiskReport] = useState<{
     riskLevel: "low" | "medium" | "high" | "new";
     successRatePercent: number | null;
@@ -133,6 +136,46 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
       toast.error(error.message || "COD risk check failed.");
     } finally {
       setCheckingRisk(false);
+    }
+  };
+
+  const handleResendOrderEmail = async () => {
+    if (!selectedOrder) return;
+    if (!selectedOrder.customerEmail) {
+      toast.error("This guest order has no email address on file.");
+      return;
+    }
+    setResendingEmail(true);
+    try {
+      const headers = await getAuthHeaders();
+      const emailType =
+        selectedOrder.orderStatus === "shipped"
+          ? "dispatched"
+          : selectedOrder.orderStatus === "delivered"
+          ? "delivered"
+          : selectedOrder.orderStatus === "cancelled"
+          ? "cancelled"
+          : "confirmed";
+      const res = await fetch("/api/admin/email", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          intent: "resend",
+          orderId: selectedOrder.id,
+          emailType,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || "Could not send email.");
+      }
+      toast.success(
+        `Email sent to ${data.sentTo} via ${String(data.provider || "email").toUpperCase()}!`
+      );
+    } catch (err: unknown) {
+      toast.error((err as Error)?.message || "Failed to resend order email.");
+    } finally {
+      setResendingEmail(false);
     }
   };
 
@@ -690,6 +733,20 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
+                            disabled={resendingEmail || !selectedOrder.customerEmail}
+                            onClick={handleResendOrderEmail}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 dark:border-neutral-700 hover:bg-stone-100 dark:hover:bg-neutral-800 text-gray-800 dark:text-neutral-200 text-xs font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            title={
+                              selectedOrder.customerEmail
+                                ? `Resend order email to ${selectedOrder.customerEmail}`
+                                : "No customer email on this guest order"
+                            }
+                          >
+                            <EnvelopeIcon className="size-4 text-orange-600" />
+                            <span>{resendingEmail ? "Sending..." : "Resend Email"}</span>
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => handleOpenSticker(selectedOrder)}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition cursor-pointer shadow-xs"
                             title="Print Packaging & Courier Shipping Sticker"
@@ -910,7 +967,7 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
                                 Courier Partner Not Yet Assigned
                               </span>
                               <p className="text-[10px] text-amber-700/80 dark:text-amber-400/80 leading-snug">
-                                Customer placed order without picking courier. Select and assign courier partner below.
+                                Click <strong>Book Steadfast</strong> or <strong>Book Pathao</strong> below for 1-click live API consignment booking.
                               </p>
                             </div>
                           )}
@@ -1191,87 +1248,74 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div>
-                            <div className="flex items-center justify-between mb-1">
-                              <label className="block font-semibold">
-                                Assign Courier Partner:
-                              </label>
-                              {courierDraft &&
-                              courierDraft !== "Pending Assignment" &&
-                              courierDraft !== "Unassigned" && (
-                                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
-                                  ✓ Selected
-                                </span>
-                              )}
-                            </div>
+                        {/* Collapsible Manual Courier Override (for RedX / Own Rider / Local Pickup) */}
+                        <div className="pt-2 border-t border-orange-200/70 dark:border-orange-900/40">
+                          <button
+                            type="button"
+                            onClick={() => setShowManualCourier((prev) => !prev)}
+                            className="text-[11px] font-bold text-orange-700 dark:text-orange-400 hover:underline flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <TruckIcon className="size-3.5" />
+                            <span>
+                              {showManualCourier
+                                ? "Hide Manual Courier Override"
+                                : "Manual Courier Entry (RedX / Own Rider / Custom Tracking)"}
+                            </span>
+                          </button>
 
-                            {/* Quick Courier Selection Pills */}
-                            <div className="flex flex-wrap gap-1.5 mb-2">
-                              {availableCouriers.map((cName) => {
-                                const isSelected =
-                                  courierDraft.toLowerCase().trim() === cName.toLowerCase().trim();
-                                return (
-                                  <button
-                                    key={cName}
-                                    type="button"
-                                    onClick={() => {
-                                      setCourierDraft(cName);
-                                      if (!trackingDraft || trackingDraft === "Pending") {
-                                        setTrackingDraft(
-                                          `TRK-BD${Math.floor(10000000 + Math.random() * 90000000)}`
-                                        );
-                                      }
-                                    }}
-                                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer border ${
-                                      isSelected
-                                        ? "bg-orange-600 text-white border-orange-600 shadow-xs"
-                                        : "bg-white dark:bg-neutral-800 text-gray-700 dark:text-neutral-300 border-gray-200 dark:border-neutral-700 hover:border-orange-500 hover:text-orange-600"
-                                    }`}
-                                  >
-                                    {cName}
-                                  </button>
-                                );
-                              })}
-                            </div>
+                          {showManualCourier && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3 pt-3 border-t border-orange-200/50 dark:border-orange-900/30">
+                              <div>
+                                <label className="block font-semibold mb-1">
+                                  Manual Courier Name:
+                                </label>
+                                <div className="flex flex-wrap gap-1.5 mb-2">
+                                  {availableCouriers.map((cName) => {
+                                    const isSelected =
+                                      courierDraft.toLowerCase().trim() ===
+                                      cName.toLowerCase().trim();
+                                    return (
+                                      <button
+                                        key={cName}
+                                        type="button"
+                                        onClick={() => setCourierDraft(cName)}
+                                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer border ${
+                                          isSelected
+                                            ? "bg-orange-600 text-white border-orange-600 shadow-xs"
+                                            : "bg-white dark:bg-neutral-800 text-gray-700 dark:text-neutral-300 border-gray-200 dark:border-neutral-700 hover:border-orange-500 hover:text-orange-600"
+                                        }`}
+                                      >
+                                        {cName}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                                <input
+                                  type="text"
+                                  value={courierDraft}
+                                  onChange={(e) => setCourierDraft(e.target.value)}
+                                  placeholder="e.g. RedX Logistics or Own Rider"
+                                  className="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-orange-300 dark:border-neutral-700 rounded-xl focus:outline-none font-medium"
+                                />
+                              </div>
 
-                            <input
-                              type="text"
-                              value={courierDraft}
-                              onChange={(e) => setCourierDraft(e.target.value)}
-                              placeholder="Select above or type courier name"
-                              className="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-orange-300 dark:border-neutral-700 rounded-xl focus:outline-none font-medium"
-                            />
-                          </div>
-
-                          <div>
-                            <div className="flex items-center justify-between mb-1">
-                              <label className="block font-semibold">
-                                Consignment Tracking Code:
-                              </label>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setTrackingDraft(
-                                    `TRK-BD${Math.floor(10000000 + Math.random() * 90000000)}`
-                                  )
-                                }
-                                className="text-[10px] text-orange-600 dark:text-orange-400 font-bold hover:underline cursor-pointer"
-                              >
-                                Auto-generate
-                              </button>
+                              <div>
+                                <label className="block font-semibold mb-1">
+                                  Official Consignment / Tracking Code:
+                                </label>
+                                <input
+                                  type="text"
+                                  value={trackingDraft}
+                                  onChange={(e) => setTrackingDraft(e.target.value)}
+                                  placeholder="Paste real consignment ID from courier"
+                                  className="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-orange-300 dark:border-neutral-700 rounded-xl font-mono focus:outline-none"
+                                />
+                                <p className="text-[10px] text-gray-500 dark:text-neutral-400 mt-1">
+                                  Only enter a real courier tracking ID (for Steadfast/Pathao use the 1-click booking buttons above).
+                                </p>
+                              </div>
                             </div>
-                            <input
-                              type="text"
-                              value={trackingDraft}
-                              onChange={(e) => setTrackingDraft(e.target.value)}
-                              placeholder="TRK-BDXXXXXXX"
-                              className="w-full px-3 py-2 bg-white dark:bg-neutral-800 border border-orange-300 dark:border-neutral-700 rounded-xl font-mono focus:outline-none"
-                            />
-                            <p className="text-[10px] text-gray-400 mt-1">
-                              Sent automatically to customer for real-time parcel tracking.
-                            </p>
-                          </div>
+                          )}
                         </div>
 
                         <div className="pt-2 flex items-center justify-between">

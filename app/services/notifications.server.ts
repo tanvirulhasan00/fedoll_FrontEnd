@@ -1,24 +1,65 @@
 /**
- * Server-only Transactional Notifications Service for SilkenDrift Bangladesh.
- * Supports:
- * 1. Transactional Email via Resend API (`RESEND_API_KEY`, `EMAIL_FROM`)
- * 2. Bangladesh SMS via BulkSMSBD / SSL Wireless HTTP API (`BD_SMS_API_URL`, `BD_SMS_API_KEY`, `BD_SMS_SENDER_ID`)
- * 3. Instant Admin Order Alert via Telegram Bot (`ADMIN_TELEGRAM_BOT_TOKEN`, `ADMIN_TELEGRAM_CHAT_ID`)
+ * Server-only Transactional Notifications Engine for SilkenDrift Bangladesh.
  *
- * All channels degrade gracefully (log-only) if credentials are not configured yet so checkout never blocks.
+ * Email Transports (auto-selected in priority order):
+ * 1. Resend HTTP API (`RESEND_API_KEY`, `EMAIL_FROM`) — recommended for production custom domains.
+ * 2. SMTP via Nodemailer (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`) — works immediately with
+ *    Gmail App Passwords (`smtp.gmail.com:465`), Zoho Mail, Brevo SMTP, or cPanel webmail.
+ *
+ * Additional Channels:
+ * 3. Bangladesh SMS (`BD_SMS_API_URL`, `BD_SMS_API_KEY`, `BD_SMS_SENDER_ID`)
+ * 4. Instant Admin Order Alert via Telegram Bot (`ADMIN_TELEGRAM_BOT_TOKEN`, `ADMIN_TELEGRAM_CHAT_ID`)
+ *    + Admin New-Order Email (`ADMIN_ORDER_EMAIL`)
+ *
+ * Reliability:
+ * - Every email send is audited in Firestore `email_logs` (when Firebase Admin SDK is active).
+ * - Order document tracks `emailNotificationsSent.{confirmedAt|dispatchedAt|deliveredAt|cancelledAt}`
+ *   to prevent duplicate emails on webhook retries or page refreshes (bypassed only when `force: true`).
  */
 
-export interface OrderNotificationPayload {
-  orderNumber: string;
-  customerName: string;
-  customerPhone: string;
-  customerEmail?: string;
-  totalAmount: number;
-  paymentMethod: string;
-  paymentStatus: string;
-  courierName?: string;
-  trackingNumber?: string;
-  district?: string;
+import nodemailer from "nodemailer";
+import { FieldValue } from "firebase-admin/firestore";
+import { getAdminDb, isAdminSdkConfigured } from "./firebaseAdmin.server";
+import {
+  buildAdminNewOrderEmail,
+  buildOrderCancelledEmail,
+  buildOrderConfirmedEmail,
+  buildOrderDeliveredEmail,
+  buildOrderDispatchedEmail,
+  buildTestEmail,
+  type FullOrderEmailData,
+} from "./emailTemplates.server";
+
+export type OrderNotificationPayload = FullOrderEmailData;
+
+export type EmailProviderName = "resend" | "smtp" | "none";
+
+export interface EmailSendResult {
+  ok: boolean;
+  provider: EmailProviderName;
+  messageId?: string;
+  error?: string;
+}
+
+export function getActiveEmailProvider(): EmailProviderName {
+  if (process.env.RESEND_API_KEY?.trim()) return "resend";
+  if (
+    process.env.SMTP_HOST?.trim() &&
+    process.env.SMTP_USER?.trim() &&
+    process.env.SMTP_PASS?.trim()
+  ) {
+    return "smtp";
+  }
+  return "none";
+}
+
+function getFromAddress(provider: EmailProviderName): string {
+  const configured = process.env.EMAIL_FROM?.trim();
+  if (configured) return configured;
+  if (provider === "smtp" && process.env.SMTP_USER?.trim()) {
+    return `SilkenDrift <${process.env.SMTP_USER.trim()}>`;
+  }
+  return "SilkenDrift <orders@silkendrift.com>";
 }
 
 function normalizeBdMsisdn(phone: string): string {
@@ -26,6 +67,72 @@ function normalizeBdMsisdn(phone: string): string {
   if (digits.startsWith("8801") && digits.length === 13) return digits;
   if (digits.startsWith("01") && digits.length === 11) return `88${digits}`;
   return digits;
+}
+
+async function logEmailAudit(entry: {
+  orderId?: string;
+  orderNumber?: string;
+  type: string;
+  to: string;
+  subject: string;
+  result: EmailSendResult;
+}): Promise<void> {
+  if (!isAdminSdkConfigured()) return;
+  try {
+    await getAdminDb()
+      .collection("email_logs")
+      .add({
+        orderId: entry.orderId || null,
+        orderNumber: entry.orderNumber || null,
+        type: entry.type,
+        to: entry.to,
+        subject: entry.subject,
+        provider: entry.result.provider,
+        status: entry.result.ok ? "sent" : "failed",
+        providerMessageId: entry.result.messageId || null,
+        error: entry.result.error || null,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+  } catch (err) {
+    console.warn("[Notifications] Failed to write email_logs audit:", err);
+  }
+}
+
+async function shouldSkipDuplicateOrderEmail(
+  orderId: string | undefined,
+  flagKey: "confirmedAt" | "adminAlertAt" | "dispatchedAt" | "deliveredAt" | "cancelledAt",
+  force?: boolean
+): Promise<boolean> {
+  if (force || !orderId || !isAdminSdkConfigured()) return false;
+  try {
+    const snap = await getAdminDb().collection("orders").doc(orderId).get();
+    const sent = snap.data()?.emailNotificationsSent;
+    return Boolean(sent && sent[flagKey]);
+  } catch {
+    return false;
+  }
+}
+
+async function markOrderEmailSent(
+  orderId: string | undefined,
+  flagKey: "confirmedAt" | "adminAlertAt" | "dispatchedAt" | "deliveredAt" | "cancelledAt"
+): Promise<void> {
+  if (!orderId || !isAdminSdkConfigured()) return;
+  try {
+    await getAdminDb()
+      .collection("orders")
+      .doc(orderId)
+      .set(
+        {
+          emailNotificationsSent: {
+            [flagKey]: new Date().toISOString(),
+          },
+        },
+        { merge: true }
+      );
+  } catch (err) {
+    console.warn("[Notifications] Failed to mark email sent flag:", err);
+  }
 }
 
 export async function sendBangladeshSms(phone: string, message: string): Promise<boolean> {
@@ -58,33 +165,131 @@ export async function sendTransactionalEmail(params: {
   to: string;
   subject: string;
   html: string;
-}): Promise<boolean> {
-  const resendKey = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.EMAIL_FROM?.trim() || "SilkenDrift <orders@silkendrift.com>";
-
-  if (!resendKey || !params.to || !params.to.includes("@")) {
-    return false;
+  text?: string;
+  orderId?: string;
+  orderNumber?: string;
+  auditType?: string;
+}): Promise<EmailSendResult> {
+  const to = (params.to || "").trim();
+  if (!to || !to.includes("@")) {
+    return { ok: false, provider: "none", error: "Missing or invalid recipient email address." };
   }
 
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
+  const provider = getActiveEmailProvider();
+  if (provider === "none") {
+    return {
+      ok: false,
+      provider: "none",
+      error:
+        "No email provider configured. Set RESEND_API_KEY or SMTP_HOST/SMTP_USER/SMTP_PASS in server .env.",
+    };
+  }
+
+  const from = getFromAddress(provider);
+  const replyTo = process.env.EMAIL_REPLY_TO?.trim() || undefined;
+  let result: EmailSendResult;
+
+  if (provider === "resend") {
+    const resendKey = process.env.RESEND_API_KEY!.trim();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          "Content-Type": "application/json",
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          from,
+          to: [to],
+          ...(replyTo ? { reply_to: replyTo } : {}),
+          subject: params.subject,
+          html: params.html,
+          ...(params.text ? { text: params.text } : {}),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) {
+        result = { ok: true, provider: "resend", messageId: json?.id };
+      } else {
+        result = {
+          ok: false,
+          provider: "resend",
+          error: json?.message || `Resend HTTP ${res.status}`,
+        };
+      }
+    } catch (err: unknown) {
+      result = {
+        ok: false,
+        provider: "resend",
+        error: (err as Error)?.message || "Resend request failed",
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  } else {
+    // SMTP transport via Nodemailer (Gmail App Password, Zoho, Brevo, cPanel)
+    const host = process.env.SMTP_HOST!.trim();
+    const port = Number(process.env.SMTP_PORT || 465);
+    const secure =
+      process.env.SMTP_SECURE !== undefined
+        ? process.env.SMTP_SECURE.toLowerCase() === "true"
+        : port === 465;
+
+    try {
+      const transporter = nodemailer.createTransport({
+        host,
+        port,
+        secure,
+        auth: {
+          user: process.env.SMTP_USER!.trim(),
+          pass: process.env.SMTP_PASS!.trim(),
+        },
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 10000,
+      });
+
+      const info = await transporter.sendMail({
         from,
-        to: [params.to],
+        to,
+        ...(replyTo ? { replyTo } : {}),
         subject: params.subject,
         html: params.html,
-      }),
-    });
-    return res.ok;
-  } catch (err) {
-    console.warn("[Notifications] Resend email dispatch error:", err);
-    return false;
+        text: params.text,
+      });
+
+      result = {
+        ok: true,
+        provider: "smtp",
+        messageId: info.messageId,
+      };
+    } catch (err: unknown) {
+      result = {
+        ok: false,
+        provider: "smtp",
+        error: (err as Error)?.message || "SMTP delivery failed",
+      };
+    }
   }
+
+  if (params.auditType) {
+    await logEmailAudit({
+      orderId: params.orderId,
+      orderNumber: params.orderNumber,
+      type: params.auditType,
+      to,
+      subject: params.subject,
+      result,
+    });
+  }
+
+  if (!result.ok) {
+    console.warn(`[Notifications] Email (${result.provider}) failed for ${to}:`, result.error);
+  }
+  return result;
 }
 
 export async function sendAdminTelegramAlert(text: string): Promise<boolean> {
@@ -109,48 +314,178 @@ export async function sendAdminTelegramAlert(text: string): Promise<boolean> {
   }
 }
 
-export async function notifyOrderConfirmed(order: OrderNotificationPayload): Promise<void> {
-  const smsText = `SilkenDrift: Order #${order.orderNumber} confirmed! Total: BDT ${order.totalAmount.toLocaleString()} (${order.paymentMethod.toUpperCase()} - ${order.paymentStatus.toUpperCase()}). Thank you for shopping with us.`;
-
-  const emailHtml = `
-    <div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1c1917;">
-      <h2 style="margin:0 0 8px;color:#ea580c;">SilkenDrift Order Confirmed</h2>
-      <p style="margin:0 0 16px;font-size:14px;">Hi ${order.customerName}, thank you for shopping with SilkenDrift Bangladesh.</p>
-      <div style="background:#fafaf9;border:1px solid #e7e5e4;border-radius:12px;padding:16px;font-size:13px;">
-        <p style="margin:4px 0;"><strong>Order Number:</strong> ${order.orderNumber}</p>
-        <p style="margin:4px 0;"><strong>Total Amount:</strong> ৳${order.totalAmount.toLocaleString()}</p>
-        <p style="margin:4px 0;"><strong>Payment:</strong> ${order.paymentMethod.toUpperCase()} (${order.paymentStatus.toUpperCase()})</p>
-        ${order.trackingNumber ? `<p style="margin:4px 0;"><strong>Tracking Code:</strong> ${order.trackingNumber}</p>` : ""}
-      </div>
-      <p style="margin:16px 0 0;font-size:12px;color:#78716c;">We will notify you by SMS as soon as your parcel is handed over to our courier partner.</p>
-    </div>
-  `;
-
+export async function notifyOrderConfirmed(
+  order: OrderNotificationPayload,
+  options?: { force?: boolean }
+): Promise<{ customerEmail?: EmailSendResult; adminEmail?: EmailSendResult }> {
+  const smsText = `SilkenDrift: Order #${order.orderNumber} confirmed! Total: BDT ${order.totalAmount.toLocaleString()} (${order.paymentMethod.toUpperCase()} - ${order.paymentStatus.toUpperCase()}). Track at /track-order.`;
   const adminMsg = `🛍️ <b>New SilkenDrift Order #${order.orderNumber}</b>\nCustomer: ${order.customerName} (${order.customerPhone})\nDistrict: ${order.district || "Dhaka"}\nAmount: ৳${order.totalAmount.toLocaleString()} (${order.paymentMethod.toUpperCase()} / ${order.paymentStatus.toUpperCase()})`;
 
-  await Promise.allSettled([
-    sendBangladeshSms(order.customerPhone, smsText),
-    order.customerEmail
-      ? sendTransactionalEmail({
-          to: order.customerEmail,
-          subject: `Order #${order.orderNumber} Confirmed — SilkenDrift`,
-          html: emailHtml,
-        })
-      : Promise.resolve(false),
-    sendAdminTelegramAlert(adminMsg),
-  ]);
+  let customerEmailResult: EmailSendResult | undefined;
+  let adminEmailResult: EmailSendResult | undefined;
+
+  const tasks: Promise<unknown>[] = [];
+
+  if (!options?.force) {
+    tasks.push(sendBangladeshSms(order.customerPhone, smsText));
+    tasks.push(sendAdminTelegramAlert(adminMsg));
+  }
+
+  // 1. Customer Branded Invoice Email
+  if (order.customerEmail && order.customerEmail.includes("@")) {
+    tasks.push(
+      (async () => {
+        if (await shouldSkipDuplicateOrderEmail(order.orderId, "confirmedAt", options?.force)) {
+          return;
+        }
+        const tpl = buildOrderConfirmedEmail(order);
+        customerEmailResult = await sendTransactionalEmail({
+          to: order.customerEmail!,
+          subject: tpl.subject,
+          html: tpl.html,
+          text: tpl.text,
+          orderId: order.orderId,
+          orderNumber: order.orderNumber,
+          auditType: options?.force ? "order_confirmed_resend" : "order_confirmed",
+        });
+        if (customerEmailResult.ok) {
+          await markOrderEmailSent(order.orderId, "confirmedAt");
+        }
+      })()
+    );
+  }
+
+  // 2. Store Owner / Operations Admin New-Order Alert Email
+  const adminEmailTo = process.env.ADMIN_ORDER_EMAIL?.trim();
+  if (adminEmailTo && adminEmailTo.includes("@") && !options?.force) {
+    tasks.push(
+      (async () => {
+        if (await shouldSkipDuplicateOrderEmail(order.orderId, "adminAlertAt", false)) {
+          return;
+        }
+        const tpl = buildAdminNewOrderEmail(order);
+        adminEmailResult = await sendTransactionalEmail({
+          to: adminEmailTo,
+          subject: tpl.subject,
+          html: tpl.html,
+          text: tpl.text,
+          orderId: order.orderId,
+          orderNumber: order.orderNumber,
+          auditType: "admin_new_order",
+        });
+        if (adminEmailResult.ok) {
+          await markOrderEmailSent(order.orderId, "adminAlertAt");
+        }
+      })()
+    );
+  }
+
+  await Promise.allSettled(tasks);
+  return { customerEmail: customerEmailResult, adminEmail: adminEmailResult };
 }
 
-export async function notifyCourierDispatched(order: OrderNotificationPayload): Promise<void> {
-  const smsText = `SilkenDrift: Order #${order.orderNumber} has been dispatched via ${order.courierName || "Courier"}. Tracking ID: ${order.trackingNumber || "Pending"}.`;
-  await Promise.allSettled([
-    sendBangladeshSms(order.customerPhone, smsText),
-    order.customerEmail
-      ? sendTransactionalEmail({
-          to: order.customerEmail,
-          subject: `Order #${order.orderNumber} Dispatched via ${order.courierName || "Courier"} — SilkenDrift`,
-          html: `<p>Hi ${order.customerName},</p><p>Your SilkenDrift order <strong>#${order.orderNumber}</strong> has been handed over to <strong>${order.courierName || "our courier partner"}</strong>.</p><p>Tracking Code: <strong>${order.trackingNumber || "Updating"}</strong></p>`,
-        })
-      : Promise.resolve(false),
-  ]);
+export async function notifyCourierDispatched(
+  order: OrderNotificationPayload,
+  options?: { force?: boolean }
+): Promise<EmailSendResult | undefined> {
+  const smsText = `SilkenDrift: Order #${order.orderNumber} dispatched via ${order.courierName || "Courier"}. Tracking ID: ${order.trackingNumber || "Pending"}.`;
+  let emailResult: EmailSendResult | undefined;
+
+  const tasks: Promise<unknown>[] = [];
+  if (!options?.force) {
+    tasks.push(sendBangladeshSms(order.customerPhone, smsText));
+  }
+
+  if (order.customerEmail && order.customerEmail.includes("@")) {
+    tasks.push(
+      (async () => {
+        if (await shouldSkipDuplicateOrderEmail(order.orderId, "dispatchedAt", options?.force)) {
+          return;
+        }
+        const tpl = buildOrderDispatchedEmail(order);
+        emailResult = await sendTransactionalEmail({
+          to: order.customerEmail!,
+          subject: tpl.subject,
+          html: tpl.html,
+          text: tpl.text,
+          orderId: order.orderId,
+          orderNumber: order.orderNumber,
+          auditType: options?.force ? "order_dispatched_resend" : "order_dispatched",
+        });
+        if (emailResult.ok) {
+          await markOrderEmailSent(order.orderId, "dispatchedAt");
+        }
+      })()
+    );
+  }
+
+  await Promise.allSettled(tasks);
+  return emailResult;
+}
+
+export async function notifyOrderDelivered(
+  order: OrderNotificationPayload,
+  options?: { force?: boolean }
+): Promise<EmailSendResult | undefined> {
+  if (!order.customerEmail || !order.customerEmail.includes("@")) return undefined;
+  if (await shouldSkipDuplicateOrderEmail(order.orderId, "deliveredAt", options?.force)) {
+    return undefined;
+  }
+  const tpl = buildOrderDeliveredEmail(order);
+  const res = await sendTransactionalEmail({
+    to: order.customerEmail,
+    subject: tpl.subject,
+    html: tpl.html,
+    text: tpl.text,
+    orderId: order.orderId,
+    orderNumber: order.orderNumber,
+    auditType: "order_delivered",
+  });
+  if (res.ok) {
+    await markOrderEmailSent(order.orderId, "deliveredAt");
+  }
+  return res;
+}
+
+export async function notifyOrderCancelled(
+  order: OrderNotificationPayload,
+  reason?: string,
+  options?: { force?: boolean }
+): Promise<EmailSendResult | undefined> {
+  if (!order.customerEmail || !order.customerEmail.includes("@")) return undefined;
+  if (await shouldSkipDuplicateOrderEmail(order.orderId, "cancelledAt", options?.force)) {
+    return undefined;
+  }
+  const tpl = buildOrderCancelledEmail(order, reason);
+  const res = await sendTransactionalEmail({
+    to: order.customerEmail,
+    subject: tpl.subject,
+    html: tpl.html,
+    text: tpl.text,
+    orderId: order.orderId,
+    orderNumber: order.orderNumber,
+    auditType: "order_cancelled",
+  });
+  if (res.ok) {
+    await markOrderEmailSent(order.orderId, "cancelledAt");
+  }
+  return res;
+}
+
+export async function sendTestTransactionalEmail(toEmail: string): Promise<EmailSendResult> {
+  const provider = getActiveEmailProvider();
+  const label =
+    provider === "resend"
+      ? "Resend Transactional API"
+      : provider === "smtp"
+      ? `SMTP (${process.env.SMTP_HOST})`
+      : "Unconfigured";
+  const tpl = buildTestEmail(toEmail, label);
+  return sendTransactionalEmail({
+    to: toEmail,
+    subject: tpl.subject,
+    html: tpl.html,
+    text: tpl.text,
+    auditType: "admin_test_email",
+  });
 }
